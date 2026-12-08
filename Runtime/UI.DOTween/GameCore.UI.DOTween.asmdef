@@ -1,0 +1,21 @@
+{
+  "name": "GameCore.UI.DOTween",
+  "rootNamespace": "GameCore.UI.DOTweenAdapter",
+  "references": [
+    "GameCore.Core",
+    "GameCore.Modules",
+    "UniTask",
+    "DOTween.Modules"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "GAMECORE_DOTWEEN"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

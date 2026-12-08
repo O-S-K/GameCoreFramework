@@ -1,0 +1,28 @@
+{
+  "name": "com.gamecore.framework",
+  "version": "1.0.0",
+  "displayName": "GameCore Modular Framework",
+  "description": "Lightweight, modular, interface-driven Unity core framework with custom scoped DI, zero-alloc struct EventBus, UniTask async flows, Addressables, and Newtonsoft.Json.",
+  "unity": "2022.3",
+  "dependencies": {
+    "com.unity.addressables": "1.21.19",
+    "com.unity.nuget.newtonsoft-json": "3.2.1"
+  },
+  "samples": [
+    {
+      "displayName": "Demo 1 - FPS Arena (Competitive Shooter)",
+      "description": "Zero-setup playable FPS Arena vs AI Bots showcasing Round FSM, RecycleOldest Pooling, 3D Spatial Audio, Slow-Mo TimeService, MVP HUD, and Encrypted AutoSave.",
+      "path": "Samples~/Demo_FPSArena"
+    },
+    {
+      "displayName": "Demo 2 - Survivor.io (Horde Roguelite)",
+      "description": "Zero-setup playable Horde Survival showcasing centralized ITickable simulation, RecycleOldest Pooling, Pause-on-LevelUp, Priority Popup Queue, anti-spam SFX, and Meta AutoSave.",
+      "path": "Samples~/Demo_SurvivorIO"
+    },
+    {
+      "displayName": "Demo 3 - Match-3 Puzzle (100-Level Saga)",
+      "description": "Zero-setup playable Match-3 Puzzle showcasing pure-C# BoardEngine, async Cascade FSM, VirtualScrollView 100-Level Grid bound to ReactiveList, MVP Presenters, and Json/PlayerPrefs/XML Storage.",
+      "path": "Samples~/Demo_MatchPuzzle"
+    }
+  ]
+}

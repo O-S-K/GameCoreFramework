@@ -1,0 +1,22 @@
+# OS / IDE / Temp
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.user
+*.suo
+*.sln
+*.csproj
+.vs/
+.idea/
+.vscode/
+Library/
+Temp/
+Obj/
+obj/
+Build/
+Builds/
+Logs/
+UserSettings/
+MemoryCaptures/
+Recordings/

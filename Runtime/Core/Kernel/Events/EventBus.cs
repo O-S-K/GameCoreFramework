@@ -1,0 +1,301 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using UnityEngine;
+
+namespace GameCore.Kernel
+{
+    /// <summary>
+    /// Marker interface for value-type events (struct) to guarantee zero heap allocation on Publish.
+    /// </summary>
+    public interface IEvent { }
+
+    public interface IEventBus : IDisposable
+    {
+        IDisposable Subscribe<T>(Action<T> handler, bool replayLast = false) where T : struct, IEvent;
+        IDisposable SubscribeAsync<T>(Func<T, CancellationToken, UniTask> handler, bool replayLast = false) where T : struct, IEvent;
+        void Publish<T>(in T evt, bool sticky = false) where T : struct, IEvent;
+        UniTask PublishAsync<T>(T evt, bool sticky = false, CancellationToken ct = default) where T : struct, IEvent;
+        bool TryGetLast<T>(out T lastEvent) where T : struct, IEvent;
+        void ClearLast<T>() where T : struct, IEvent;
+        void ClearAllLast();
+    }
+
+    /// <summary>
+    /// Aggregates multiple IDisposable subscriptions so a presenter/controller can unsubscribe everything in one call.
+    /// </summary>
+    public sealed class SubscriptionBag : IDisposable
+    {
+        private readonly List<IDisposable> _items = new(8);
+
+        public int Count => _items.Count;
+
+        public void Add(IDisposable subscription)
+        {
+            if (subscription != null)
+                _items.Add(subscription);
+        }
+
+        public void Clear()
+        {
+            for (int i = _items.Count - 1; i >= 0; i--)
+                _items[i]?.Dispose();
+            _items.Clear();
+        }
+
+        public void Dispose() => Clear();
+    }
+
+    /// <summary>
+    /// Typed, struct-based EventBus with reusable snapshot buffers (zero allocation on Publish) and optional sticky replay.
+    /// </summary>
+    public sealed class EventBus : IEventBus
+    {
+        private interface IChannel
+        {
+            void ClearLast();
+            void Clear();
+        }
+
+        private sealed class Channel<T> : IChannel where T : struct, IEvent
+        {
+            private readonly List<Action<T>> _syncHandlers = new(8);
+            private readonly List<Action<T>> _syncSnapshot = new(8);
+
+            private readonly List<Func<T, CancellationToken, UniTask>> _asyncHandlers = new(4);
+            private readonly List<Func<T, CancellationToken, UniTask>> _asyncSnapshot = new(4);
+
+            private readonly ILogService _log;
+            private bool _hasLast;
+            private T _lastEvent;
+
+            public Channel(ILogService log) => _log = log;
+
+            public IDisposable AddSync(Action<T> handler, bool replayLast)
+            {
+                _syncHandlers.Add(handler);
+                if (replayLast && _hasLast)
+                {
+                    try { handler.Invoke(_lastEvent); }
+                    catch (Exception ex) { LogError(ex); }
+                }
+                return new Subscription<Action<T>>(_syncHandlers, handler);
+            }
+
+            public IDisposable AddAsync(Func<T, CancellationToken, UniTask> handler, bool replayLast)
+            {
+                _asyncHandlers.Add(handler);
+                if (replayLast && _hasLast)
+                    InvokeAsyncSafe(handler, _lastEvent, CancellationToken.None).Forget();
+                return new Subscription<Func<T, CancellationToken, UniTask>>(_asyncHandlers, handler);
+            }
+
+            public bool TryGetLast(out T last)
+            {
+                last = _lastEvent;
+                return _hasLast;
+            }
+
+            public void ClearLast()
+            {
+                _hasLast = false;
+                _lastEvent = default;
+            }
+
+            public void PublishSync(in T evt, bool sticky)
+            {
+                if (sticky)
+                {
+                    _hasLast = true;
+                    _lastEvent = evt;
+                }
+
+                if (_syncHandlers.Count > 0)
+                {
+                    _syncSnapshot.Clear();
+                    _syncSnapshot.AddRange(_syncHandlers);
+
+                    for (int i = 0; i < _syncSnapshot.Count; i++)
+                    {
+                        try { _syncSnapshot[i].Invoke(evt); }
+                        catch (Exception ex) { LogError(ex); }
+                    }
+                }
+
+                if (_asyncHandlers.Count > 0)
+                {
+                    _asyncSnapshot.Clear();
+                    _asyncSnapshot.AddRange(_asyncHandlers);
+
+                    for (int i = 0; i < _asyncSnapshot.Count; i++)
+                        InvokeAsyncSafe(_asyncSnapshot[i], evt, CancellationToken.None).Forget();
+                }
+            }
+
+            public async UniTask PublishAsync(T evt, bool sticky, CancellationToken ct)
+            {
+                if (sticky)
+                {
+                    _hasLast = true;
+                    _lastEvent = evt;
+                }
+
+                if (_syncHandlers.Count > 0)
+                {
+                    _syncSnapshot.Clear();
+                    _syncSnapshot.AddRange(_syncHandlers);
+
+                    for (int i = 0; i < _syncSnapshot.Count; i++)
+                    {
+                        try { _syncSnapshot[i].Invoke(evt); }
+                        catch (Exception ex) { LogError(ex); }
+                    }
+                }
+
+                if (_asyncHandlers.Count > 0)
+                {
+                    _asyncSnapshot.Clear();
+                    _asyncSnapshot.AddRange(_asyncHandlers);
+
+                    for (int i = 0; i < _asyncSnapshot.Count; i++)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        await InvokeAsyncSafe(_asyncSnapshot[i], evt, ct);
+                    }
+                }
+            }
+
+            public void Clear()
+            {
+                _syncHandlers.Clear();
+                _syncSnapshot.Clear();
+                _asyncHandlers.Clear();
+                _asyncSnapshot.Clear();
+                ClearLast();
+            }
+
+            private async UniTask InvokeAsyncSafe(Func<T, CancellationToken, UniTask> handler, T evt, CancellationToken ct)
+            {
+                try
+                {
+                    await handler.Invoke(evt, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    LogError(ex);
+                }
+            }
+
+            private void LogError(Exception ex)
+            {
+                if (_log != null) _log.Error(ex.ToString(), $"EventBus<{typeof(T).Name}>");
+                else Debug.LogException(ex);
+            }
+        }
+
+        private sealed class Subscription<THandler> : IDisposable where THandler : class
+        {
+            private List<THandler> _list;
+            private THandler _handler;
+
+            public Subscription(List<THandler> list, THandler handler)
+            {
+                _list = list;
+                _handler = handler;
+            }
+
+            public void Dispose()
+            {
+                if (_list == null) return;
+                _list.Remove(_handler);
+                _list = null;
+                _handler = null;
+            }
+        }
+
+        private readonly Dictionary<Type, IChannel> _channels = new(32);
+        private readonly ILogService _log;
+
+        public EventBus(ILogService log = null) => _log = log;
+
+        public IDisposable Subscribe<T>(Action<T> handler, bool replayLast = false) where T : struct, IEvent
+        {
+            if (handler == null) throw new ArgumentNullException(nameof(handler));
+            return GetOrCreateChannel<T>().AddSync(handler, replayLast);
+        }
+
+        public IDisposable SubscribeAsync<T>(Func<T, CancellationToken, UniTask> handler, bool replayLast = false) where T : struct, IEvent
+        {
+            if (handler == null) throw new ArgumentNullException(nameof(handler));
+            return GetOrCreateChannel<T>().AddAsync(handler, replayLast);
+        }
+
+        public void Publish<T>(in T evt, bool sticky = false) where T : struct, IEvent
+        {
+            if (sticky)
+            {
+                GetOrCreateChannel<T>().PublishSync(in evt, true);
+                return;
+            }
+
+            if (_channels.TryGetValue(typeof(T), out var raw))
+                ((Channel<T>)raw).PublishSync(in evt, false);
+        }
+
+        public UniTask PublishAsync<T>(T evt, bool sticky = false, CancellationToken ct = default) where T : struct, IEvent
+        {
+            if (sticky)
+                return GetOrCreateChannel<T>().PublishAsync(evt, true, ct);
+
+            if (_channels.TryGetValue(typeof(T), out var raw))
+                return ((Channel<T>)raw).PublishAsync(evt, false, ct);
+
+            return UniTask.CompletedTask;
+        }
+
+        public bool TryGetLast<T>(out T lastEvent) where T : struct, IEvent
+        {
+            if (_channels.TryGetValue(typeof(T), out var raw))
+                return ((Channel<T>)raw).TryGetLast(out lastEvent);
+
+            lastEvent = default;
+            return false;
+        }
+
+        public void ClearLast<T>() where T : struct, IEvent
+        {
+            if (_channels.TryGetValue(typeof(T), out var raw))
+                raw.ClearLast();
+        }
+
+        public void ClearAllLast()
+        {
+            foreach (var ch in _channels.Values)
+                ch.ClearLast();
+        }
+
+        public void Dispose()
+        {
+            foreach (var channel in _channels.Values)
+                channel.Clear();
+            _channels.Clear();
+        }
+
+        private Channel<T> GetOrCreateChannel<T>() where T : struct, IEvent
+        {
+            var type = typeof(T);
+            if (!_channels.TryGetValue(type, out var raw))
+            {
+                var created = new Channel<T>(_log);
+                _channels[type] = created;
+                return created;
+            }
+            return (Channel<T>)raw;
+        }
+    }
+}
