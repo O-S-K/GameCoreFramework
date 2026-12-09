@@ -31,6 +31,7 @@ namespace GameCore
         public static IWebService Web => Scope.Resolve<IWebService>();
         public static IEventBus Events => Scope.Resolve<IEventBus>();
         public static ITimeService Time => Scope.Resolve<ITimeService>();
+        public static ITickService Tick => Scope.Resolve<ITickService>();
         public static ILogService Log => Scope.Resolve<ILogService>();
 
         /// <summary>Resolve any custom project service registered in the container.</summary>

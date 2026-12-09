@@ -60,6 +60,7 @@ namespace GameCore.Kernel
             // Kernel primitives
             _rootContainer.RegisterInstance<ILogService>(log);
             _rootContainer.RegisterInstance(_tickRunner, ownsLifetime: true);
+            _rootContainer.RegisterInstance<ITickService>(_tickRunner, ownsLifetime: false);
             _rootContainer.RegisterInstance<ITimeService>(new TimeService(_tickRunner), ownsLifetime: true);
             _rootContainer.RegisterInstance<IEventBus>(new EventBus(log), ownsLifetime: true);
             _rootContainer.RegisterInstance(this);
