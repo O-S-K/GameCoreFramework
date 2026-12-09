@@ -265,9 +265,12 @@ namespace GameCore.Kernel.Jobs
             d.Elapsed += DeltaTime;
             Data[index] = d;
 
-            Vector3 pos = d.BasePosition;
-            pos.y += Mathf.Sin(d.Elapsed * d.BobFrequency) * d.BobAmplitude;
-            transform.position = pos;
+            if (d.BobAmplitude > 0.0001f)
+            {
+                Vector3 pos = d.BasePosition;
+                pos.y += Mathf.Sin(d.Elapsed * d.BobFrequency) * d.BobAmplitude;
+                transform.position = pos;
+            }
 
             if (Mathf.Abs(d.SpinSpeedDeg) > 0.001f)
             {
@@ -294,5 +297,20 @@ namespace GameCore.Kernel.Jobs
             SpinSpeedDeg = _spinSpeedDeg,
             Elapsed = 0f
         };
+
+        public void Configure(float bobAmplitude, float bobFrequency, float spinSpeedDeg, Vector3 basePosition)
+        {
+            _bobAmplitude = bobAmplitude;
+            _bobFrequency = bobFrequency;
+            _spinSpeedDeg = spinSpeedDeg;
+            UpdateJobData(new BobSpinJobData
+            {
+                BasePosition = basePosition,
+                BobAmplitude = _bobAmplitude,
+                BobFrequency = _bobFrequency,
+                SpinSpeedDeg = _spinSpeedDeg,
+                Elapsed = 0f
+            });
+        }
     }
 }

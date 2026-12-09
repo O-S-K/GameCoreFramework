@@ -1,0 +1,25 @@
+{
+  "name": "GameCore.Core.Burst",
+  "rootNamespace": "GameCore.Kernel.Jobs.Burst",
+  "references": [
+    "GameCore.Core",
+    "Unity.Burst"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "GAMECORE_BURST_ENABLED"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.burst",
+      "expression": "1.0.0",
+      "define": "GAMECORE_BURST_ENABLED"
+    }
+  ],
+  "noEngineReferences": false
+}
