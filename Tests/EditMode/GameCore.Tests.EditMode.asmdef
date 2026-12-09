@@ -6,6 +6,7 @@
     "UnityEditor.TestRunner",
     "GameCore.Core",
     "GameCore.Modules",
+    "GameCore.Editor",
     "UniTask"
   ],
   "includePlatforms": [

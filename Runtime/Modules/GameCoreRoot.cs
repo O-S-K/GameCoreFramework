@@ -1,7 +1,9 @@
 using GameCore.Abstractions;
 using GameCore.Assets;
 using GameCore.Audio;
+using GameCore.Data;
 using GameCore.Kernel;
+using GameCore.Performance;
 using GameCore.Pooling;
 using GameCore.Scene;
 using GameCore.Storage;
@@ -55,6 +57,14 @@ namespace GameCore
         [Header("7. Web / CDN (Cloudflare R2, JSON, Banners)")]
         [SerializeField] private bool _enableWeb = true;
         [SerializeField] private string _webCacheSubFolder = "GameCoreWebCache";
+
+        [Header("8. Performance & Device Tiers")]
+        [SerializeField] private bool _enablePerformance = true;
+        [SerializeField] private PerformanceProfileSO _performanceProfile;
+
+        [Header("9. Data Tables (Baked CSV / Google Sheets)")]
+        [SerializeField] private bool _enableDataTables = true;
+        [SerializeField] private DataCatalogSO _dataCatalog;
 
         public UIRoot SceneUIRoot => _sceneUIRoot;
         public UICatalogSO UICatalog => _uiCatalog;
@@ -143,6 +153,12 @@ namespace GameCore
 
             if (_enableWeb)
                 container.Install(new WebModuleInstaller(_webCacheSubFolder));
+
+            if (_enablePerformance)
+                container.Install(new PerformanceModuleInstaller(_performanceProfile));
+
+            if (_enableDataTables)
+                container.Install(new DataModuleInstaller(_dataCatalog));
         }
     }
 }

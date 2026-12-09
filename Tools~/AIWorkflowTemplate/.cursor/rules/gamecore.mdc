@@ -1,0 +1,10 @@
+---
+description: GameCore Unity Architecture, Zero-GC Conventions, and AI Workflow Rules
+globs: ["**/*.cs", "**/*.asmdef", "**/*.json"]
+alwaysApply: true
+---
+
+Follow `AGENTS.md` as the single source of truth for this project.
+Always read `Docs/ARCHITECTURE.md` and `Docs/CONVENTIONS.md` before designing or editing code.
+Never edit `.prefab`, `.unity`, or `.asset` YAML manually when Unity MCP is available.
+Run `python tools/depgraph.py --root . --check` before completing structural or assembly changes.

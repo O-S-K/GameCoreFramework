@@ -1,0 +1,19 @@
+#!/bin/sh
+# GameCore Git pre-commit hook — enforces L0->L4 layer boundaries & cycle checks before every commit.
+
+if [ -f "tools/depgraph.py" ]; then
+    SCRIPT="tools/depgraph.py"
+elif [ -f "Tools~/depgraph.py" ]; then
+    SCRIPT="Tools~/depgraph.py"
+else
+    exit 0
+fi
+
+echo "[GameCore pre-commit] Running architecture dependency check..."
+python "$SCRIPT" --root . --check
+STATUS=$?
+if [ $STATUS -ne 0 ]; then
+    echo "[GameCore pre-commit] Commit blocked due to architecture violations. Fix errors above before committing."
+    exit $STATUS
+fi
+exit 0
