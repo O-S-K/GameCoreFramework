@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * GameCore Non-Blocking Skill Router Hook (UserPromptSubmit & PreToolUse).
- * Matches user prompt or file path against the 6 GameCore skills and emits a one-time hint per session.
+ * GameCore Non-Blocking Skill Router Hook (UserPromptSubmit / PreToolUse).
+ * Supports English, accented Vietnamese, and unaccented Vietnamese via NFD normalization.
+ * Matches user prompt or file path against all 6 GameCore skills and emits a one-time hint per session.
  * Never blocks tool execution (always exits 0).
  */
 
@@ -9,41 +10,50 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+function normalizeText(str) {
+  return String(str || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase();
+}
+
 const RULES = [
   {
     skill: "gamecore-ui-screen",
     reason: "UI screen, popup, prefab, CanvasScaler, or Figma workflow detected",
-    promptPattern: /\b(popup|screen|hud|ui\b|figma|prefab|canvas|scrollview|button|animator)\b/i,
+    promptPattern: /\b(popup|screen|hud|ui\b|figma|prefab|canvas|scrollview|button|animator|man hinh|giao dien)\b/i,
     filePattern: /(UI|Popup|View|Presenter|HUD|\.prefab$)/i,
   },
   {
     skill: "gamecore-data-table",
     reason: "Data table, CSV, Google Sheet, SheetGuard, or balance config detected",
-    promptPattern: /\b(csv|google\s*sheet|sheetguard|datatable|balance|config\s*table|bake\s*data|a\/b\s*variant)\b/i,
+    promptPattern: /\b(csv|google\s*sheet|sheetguard|datatable|balance|config\s*table|bake\s*data|a\/b\s*variant|bang\s*du\s*lieu|bang\s*csv|can\s*bang)\b/i,
     filePattern: /(DataTable|TableSO|\.csv$|SheetGuard)/i,
   },
   {
     skill: "gamecore-fix-bugs",
     reason: "Bug fixing or root-cause triage detected",
-    promptPattern: /\b(fix\s*bug|bug|crash|exception|nullreference|broken|issue\s*#|not\s*working|lỗi|sửa\s*lỗi)\b/i,
+    promptPattern: /\b(fix\s*bug|bug|crash|exception|nullreference|broken|issue\s*#|not\s*working|sua\s*loi|bi\s*loi|treo\s*game)\b/i,
     filePattern: null,
   },
   {
     skill: "gamecore-release-check",
     reason: "Release build, APK/AAB, Obfuz, or store submission detected",
-    promptPattern: /\b(release|build\s*apk|build\s*aab|obfuz|prod\s*profile|store\s*upload|encrypt\s*bundle)\b/i,
+    promptPattern: /\b(release|build\s*apk|build\s*aab|obfuz|prod\s*profile|store\s*upload|up\s*store|encrypt\s*bundle|xuat\s*ban)\b/i,
     filePattern: /(BuildProfile|SecurityConfig|Obfuz)/i,
   },
   {
     skill: "gamecore-code-review",
     reason: "Code review or pre-done audit requested",
-    promptPattern: /\b(code\s*review|review\s*code|audit|check\s*architecture|depgraph)\b/i,
+    promptPattern: /\b(code\s*review|review\s*code|audit|check\s*architecture|depgraph|kiem\s*tra\s*code|kiem\s*tra\s*kien\s*truc)\b/i,
     filePattern: /\.asmdef$/i,
   },
   {
     skill: "gamecore-feature-workflow",
     reason: "New feature design or multi-step implementation detected",
-    promptPattern: /\b(new\s*feature|implement\s*system|design\s*spec|create\s*module|tính\s*năng\s*mới|lên\s*plan)\b/i,
+    promptPattern: /\b(new\s*feature|implement\s*system|design\s*spec|create\s*module|tinh\s*nang\s*moi|them\s*tinh\s*nang|lam\s*tinh\s*nang|len\s*plan|len\s*ke\s*hoach)\b/i,
     filePattern: null,
   },
 ];
@@ -88,7 +98,7 @@ function main() {
   const state = loadState(stateFile);
   const shownSet = new Set(state.shown || []);
 
-  const promptText = String(input.prompt || input.user_prompt || "");
+  const promptText = normalizeText(input.prompt || input.user_prompt || "");
   const toolInput = input.tool_input || {};
   const targetFile = String(toolInput.file_path || toolInput.path || toolInput.Path || "");
 

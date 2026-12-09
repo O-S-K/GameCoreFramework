@@ -1,0 +1,25 @@
+{
+  "gamecore-session-rules": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node tools/hooks/session-start.mjs",
+        "timeout": 5
+      }
+    ]
+  },
+  "gamecore-skill-router": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node tools/hooks/suggest-skill.mjs --event PreToolUse",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
