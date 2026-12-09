@@ -41,6 +41,8 @@ namespace GameCore.UI
             public Type ViewType;
         }
 
+        private static readonly UILayer[] s_AllLayers = (UILayer[])Enum.GetValues(typeof(UILayer));
+
         private readonly IServiceScope _serviceScope;
         private readonly IAssetProvider _assets;
         private readonly IUIViewCatalog _catalog;
@@ -252,8 +254,8 @@ namespace GameCore.UI
             }
 
             _popupQueue.Clear();
-            foreach (UILayer l in Enum.GetValues(typeof(UILayer)))
-                await CloseLayerAsync(l, ct);
+            for (int i = 0; i < s_AllLayers.Length; i++)
+                await CloseLayerAsync(s_AllLayers[i], ct);
             RefreshPopupBackdrop();
         }
 
@@ -690,8 +692,9 @@ namespace GameCore.UI
                 _activeRoot.Configure(_rootConfig, dontDestroyOnLoad: true);
             }
 
-            foreach (UILayer layer in Enum.GetValues(typeof(UILayer)))
+            for (int i = 0; i < s_AllLayers.Length; i++)
             {
+                var layer = s_AllLayers[i];
                 _layerRoots[layer] = _activeRoot.GetLayerRoot(layer);
                 _layerStacks[layer] = new List<ViewInstanceRecord>(8);
             }

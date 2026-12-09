@@ -76,10 +76,10 @@ namespace GameCore.Kernel
 
                 switch (_kind)
                 {
-                    case 0: RemoveFrom(owner._tickables, this); break;
-                    case 1: RemoveFrom(owner._unscaledTickables, this); break;
-                    case 2: RemoveFrom(owner._fixedTickables, this); break;
-                    case 3: RemoveFrom(owner._lateTickables, this); break;
+                    case 0: if (RemoveFrom(owner._tickables, this)) owner._tickDirty = true; break;
+                    case 1: if (RemoveFrom(owner._unscaledTickables, this)) owner._unscaledDirty = true; break;
+                    case 2: if (RemoveFrom(owner._fixedTickables, this)) owner._fixedDirty = true; break;
+                    case 3: if (RemoveFrom(owner._lateTickables, this)) owner._lateDirty = true; break;
                 }
             }
         }
@@ -95,6 +95,12 @@ namespace GameCore.Kernel
         private readonly List<TickEntry<IFixedTickable>> _fixedSnapshot = new(32);
         private readonly List<TickEntry<ILateTickable>> _lateSnapshot = new(32);
         private readonly List<IntervalTask> _intervalSnapshot = new(16);
+
+        private bool _tickDirty;
+        private bool _unscaledDirty;
+        private bool _fixedDirty;
+        private bool _lateDirty;
+        private bool _intervalDirty;
 
         private readonly bool[] _groupPaused = new bool[GroupCapacity];
         private readonly float[] _groupTimeScales = new float[GroupCapacity];
@@ -157,26 +163,38 @@ namespace GameCore.Kernel
             byte groupIdx = GetGroupIndex(candidate);
 
             if (candidate is ITickable t && !Contains(_tickables, t))
+            {
                 InsertByPriority(_tickables, new TickEntry<ITickable> { Target = t, Priority = priority, GroupIndex = groupIdx });
+                _tickDirty = true;
+            }
 
             if (candidate is IUnscaledTickable u && !Contains(_unscaledTickables, u))
+            {
                 InsertByPriority(_unscaledTickables, new TickEntry<IUnscaledTickable> { Target = u, Priority = priority, GroupIndex = groupIdx });
+                _unscaledDirty = true;
+            }
 
             if (candidate is IFixedTickable f && !Contains(_fixedTickables, f))
+            {
                 InsertByPriority(_fixedTickables, new TickEntry<IFixedTickable> { Target = f, Priority = priority, GroupIndex = groupIdx });
+                _fixedDirty = true;
+            }
 
             if (candidate is ILateTickable l && !Contains(_lateTickables, l))
+            {
                 InsertByPriority(_lateTickables, new TickEntry<ILateTickable> { Target = l, Priority = priority, GroupIndex = groupIdx });
+                _lateDirty = true;
+            }
         }
 
         public void Unregister(object candidate)
         {
             if (candidate == null) return;
 
-            if (candidate is ITickable t) RemoveFrom(_tickables, t);
-            if (candidate is IUnscaledTickable u) RemoveFrom(_unscaledTickables, u);
-            if (candidate is IFixedTickable f) RemoveFrom(_fixedTickables, f);
-            if (candidate is ILateTickable l) RemoveFrom(_lateTickables, l);
+            if (candidate is ITickable t && RemoveFrom(_tickables, t)) _tickDirty = true;
+            if (candidate is IUnscaledTickable u && RemoveFrom(_unscaledTickables, u)) _unscaledDirty = true;
+            if (candidate is IFixedTickable f && RemoveFrom(_fixedTickables, f)) _fixedDirty = true;
+            if (candidate is ILateTickable l && RemoveFrom(_lateTickables, l)) _lateDirty = true;
         }
 
         public IDisposable SubscribeUpdate(Action<float> callback, TickGroup group = TickGroup.Default, int priority = 0)
@@ -184,6 +202,7 @@ namespace GameCore.Kernel
             if (callback == null) throw new ArgumentNullException(nameof(callback));
             var adapter = new DelegateTickAdapter(this, callback, 0, group, priority);
             InsertByPriority(_tickables, new TickEntry<ITickable> { Target = adapter, Priority = priority, GroupIndex = (byte)group });
+            _tickDirty = true;
             return adapter;
         }
 
@@ -192,6 +211,7 @@ namespace GameCore.Kernel
             if (callback == null) throw new ArgumentNullException(nameof(callback));
             var adapter = new DelegateTickAdapter(this, callback, 1, TickGroup.Default, priority);
             InsertByPriority(_unscaledTickables, new TickEntry<IUnscaledTickable> { Target = adapter, Priority = priority, GroupIndex = 0 });
+            _unscaledDirty = true;
             return adapter;
         }
 
@@ -200,6 +220,7 @@ namespace GameCore.Kernel
             if (callback == null) throw new ArgumentNullException(nameof(callback));
             var adapter = new DelegateTickAdapter(this, callback, 2, group, priority);
             InsertByPriority(_fixedTickables, new TickEntry<IFixedTickable> { Target = adapter, Priority = priority, GroupIndex = (byte)group });
+            _fixedDirty = true;
             return adapter;
         }
 
@@ -208,6 +229,7 @@ namespace GameCore.Kernel
             if (callback == null) throw new ArgumentNullException(nameof(callback));
             var adapter = new DelegateTickAdapter(this, callback, 3, group, priority);
             InsertByPriority(_lateTickables, new TickEntry<ILateTickable> { Target = adapter, Priority = priority, GroupIndex = (byte)group });
+            _lateDirty = true;
             return adapter;
         }
 
@@ -224,6 +246,7 @@ namespace GameCore.Kernel
                 GroupIndex = (byte)group
             };
             _intervalTasks.Add(task);
+            _intervalDirty = true;
             return task;
         }
 
@@ -240,6 +263,7 @@ namespace GameCore.Kernel
                 GroupIndex = (byte)group
             };
             _intervalTasks.Add(task);
+            _intervalDirty = true;
             return task;
         }
 
@@ -248,8 +272,12 @@ namespace GameCore.Kernel
             // 1. Unscaled ticks always run even when gameplay is paused
             if (_unscaledTickables.Count > 0)
             {
-                _unscaledSnapshot.Clear();
-                _unscaledSnapshot.AddRange(_unscaledTickables);
+                if (_unscaledDirty)
+                {
+                    _unscaledSnapshot.Clear();
+                    _unscaledSnapshot.AddRange(_unscaledTickables);
+                    _unscaledDirty = false;
+                }
 
                 for (int i = 0; i < _unscaledSnapshot.Count; i++)
                 {
@@ -268,8 +296,12 @@ namespace GameCore.Kernel
             if (IsPaused || TimeScale <= 0f || _tickables.Count == 0) return;
 
             float baseScaledDt = deltaTime * TimeScale;
-            _tickSnapshot.Clear();
-            _tickSnapshot.AddRange(_tickables);
+            if (_tickDirty)
+            {
+                _tickSnapshot.Clear();
+                _tickSnapshot.AddRange(_tickables);
+                _tickDirty = false;
+            }
 
             for (int i = 0; i < _tickSnapshot.Count; i++)
             {
@@ -289,8 +321,12 @@ namespace GameCore.Kernel
             if (IsPaused || TimeScale <= 0f || _fixedTickables.Count == 0) return;
 
             float baseScaledDt = fixedDeltaTime * TimeScale;
-            _fixedSnapshot.Clear();
-            _fixedSnapshot.AddRange(_fixedTickables);
+            if (_fixedDirty)
+            {
+                _fixedSnapshot.Clear();
+                _fixedSnapshot.AddRange(_fixedTickables);
+                _fixedDirty = false;
+            }
 
             for (int i = 0; i < _fixedSnapshot.Count; i++)
             {
@@ -310,8 +346,12 @@ namespace GameCore.Kernel
             if (IsPaused || TimeScale <= 0f || _lateTickables.Count == 0) return;
 
             float baseScaledDt = deltaTime * TimeScale;
-            _lateSnapshot.Clear();
-            _lateSnapshot.AddRange(_lateTickables);
+            if (_lateDirty)
+            {
+                _lateSnapshot.Clear();
+                _lateSnapshot.AddRange(_lateTickables);
+                _lateDirty = false;
+            }
 
             for (int i = 0; i < _lateSnapshot.Count; i++)
             {
@@ -338,12 +378,17 @@ namespace GameCore.Kernel
             _fixedSnapshot.Clear();
             _lateSnapshot.Clear();
             _intervalSnapshot.Clear();
+            _tickDirty = _unscaledDirty = _fixedDirty = _lateDirty = _intervalDirty = false;
         }
 
         private void TickIntervalTasks(float deltaTime, float unscaledDeltaTime)
         {
-            _intervalSnapshot.Clear();
-            _intervalSnapshot.AddRange(_intervalTasks);
+            if (_intervalDirty)
+            {
+                _intervalSnapshot.Clear();
+                _intervalSnapshot.AddRange(_intervalTasks);
+                _intervalDirty = false;
+            }
 
             for (int i = 0; i < _intervalSnapshot.Count; i++)
             {
@@ -389,7 +434,8 @@ namespace GameCore.Kernel
 
         private void RemoveIntervalTask(IntervalTask task)
         {
-            _intervalTasks.Remove(task);
+            if (_intervalTasks.Remove(task))
+                _intervalDirty = true;
         }
 
         private static bool Contains<T>(List<TickEntry<T>> list, T target) where T : class
@@ -399,16 +445,17 @@ namespace GameCore.Kernel
             return false;
         }
 
-        private static void RemoveFrom<T>(List<TickEntry<T>> list, T target) where T : class
+        private static bool RemoveFrom<T>(List<TickEntry<T>> list, T target) where T : class
         {
             for (int i = list.Count - 1; i >= 0; i--)
             {
                 if (ReferenceEquals(list[i].Target, target))
                 {
                     list.RemoveAt(i);
-                    return;
+                    return true;
                 }
             }
+            return false;
         }
 
         private static void InsertByPriority<T>(List<TickEntry<T>> list, TickEntry<T> entry)

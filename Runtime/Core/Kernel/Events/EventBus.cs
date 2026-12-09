@@ -56,6 +56,8 @@ namespace GameCore.Kernel
         {
             void ClearLast();
             void Clear();
+            void MarkSyncDirty();
+            void MarkAsyncDirty();
         }
 
         private sealed class Channel<T> : IChannel where T : struct, IEvent
@@ -69,26 +71,32 @@ namespace GameCore.Kernel
             private readonly ILogService _log;
             private bool _hasLast;
             private T _lastEvent;
+            private bool _syncDirty;
+            private bool _asyncDirty;
 
             public Channel(ILogService log) => _log = log;
+            public void MarkSyncDirty() => _syncDirty = true;
+            public void MarkAsyncDirty() => _asyncDirty = true;
 
             public IDisposable AddSync(Action<T> handler, bool replayLast)
             {
                 _syncHandlers.Add(handler);
+                _syncDirty = true;
                 if (replayLast && _hasLast)
                 {
                     try { handler.Invoke(_lastEvent); }
                     catch (Exception ex) { LogError(ex); }
                 }
-                return new Subscription<Action<T>>(_syncHandlers, handler);
+                return new Subscription<Action<T>>(_syncHandlers, handler, this, isAsync: false);
             }
 
             public IDisposable AddAsync(Func<T, CancellationToken, UniTask> handler, bool replayLast)
             {
                 _asyncHandlers.Add(handler);
+                _asyncDirty = true;
                 if (replayLast && _hasLast)
                     InvokeAsyncSafe(handler, _lastEvent, CancellationToken.None).Forget();
-                return new Subscription<Func<T, CancellationToken, UniTask>>(_asyncHandlers, handler);
+                return new Subscription<Func<T, CancellationToken, UniTask>>(_asyncHandlers, handler, this, isAsync: true);
             }
 
             public bool TryGetLast(out T last)
@@ -113,8 +121,12 @@ namespace GameCore.Kernel
 
                 if (_syncHandlers.Count > 0)
                 {
-                    _syncSnapshot.Clear();
-                    _syncSnapshot.AddRange(_syncHandlers);
+                    if (_syncDirty)
+                    {
+                        _syncSnapshot.Clear();
+                        _syncSnapshot.AddRange(_syncHandlers);
+                        _syncDirty = false;
+                    }
 
                     for (int i = 0; i < _syncSnapshot.Count; i++)
                     {
@@ -125,8 +137,12 @@ namespace GameCore.Kernel
 
                 if (_asyncHandlers.Count > 0)
                 {
-                    _asyncSnapshot.Clear();
-                    _asyncSnapshot.AddRange(_asyncHandlers);
+                    if (_asyncDirty)
+                    {
+                        _asyncSnapshot.Clear();
+                        _asyncSnapshot.AddRange(_asyncHandlers);
+                        _asyncDirty = false;
+                    }
 
                     for (int i = 0; i < _asyncSnapshot.Count; i++)
                         InvokeAsyncSafe(_asyncSnapshot[i], evt, CancellationToken.None).Forget();
@@ -143,8 +159,12 @@ namespace GameCore.Kernel
 
                 if (_syncHandlers.Count > 0)
                 {
-                    _syncSnapshot.Clear();
-                    _syncSnapshot.AddRange(_syncHandlers);
+                    if (_syncDirty)
+                    {
+                        _syncSnapshot.Clear();
+                        _syncSnapshot.AddRange(_syncHandlers);
+                        _syncDirty = false;
+                    }
 
                     for (int i = 0; i < _syncSnapshot.Count; i++)
                     {
@@ -155,8 +175,12 @@ namespace GameCore.Kernel
 
                 if (_asyncHandlers.Count > 0)
                 {
-                    _asyncSnapshot.Clear();
-                    _asyncSnapshot.AddRange(_asyncHandlers);
+                    if (_asyncDirty)
+                    {
+                        _asyncSnapshot.Clear();
+                        _asyncSnapshot.AddRange(_asyncHandlers);
+                        _asyncDirty = false;
+                    }
 
                     for (int i = 0; i < _asyncSnapshot.Count; i++)
                     {
@@ -172,6 +196,8 @@ namespace GameCore.Kernel
                 _syncSnapshot.Clear();
                 _asyncHandlers.Clear();
                 _asyncSnapshot.Clear();
+                _syncDirty = false;
+                _asyncDirty = false;
                 ClearLast();
             }
 
@@ -202,19 +228,28 @@ namespace GameCore.Kernel
         {
             private List<THandler> _list;
             private THandler _handler;
+            private IChannel _channel;
+            private readonly bool _isAsync;
 
-            public Subscription(List<THandler> list, THandler handler)
+            public Subscription(List<THandler> list, THandler handler, IChannel channel, bool isAsync)
             {
                 _list = list;
                 _handler = handler;
+                _channel = channel;
+                _isAsync = isAsync;
             }
 
             public void Dispose()
             {
                 if (_list == null) return;
-                _list.Remove(_handler);
+                if (_list.Remove(_handler) && _channel != null)
+                {
+                    if (_isAsync) _channel.MarkAsyncDirty();
+                    else _channel.MarkSyncDirty();
+                }
                 _list = null;
                 _handler = null;
+                _channel = null;
             }
         }
 
