@@ -88,6 +88,17 @@ namespace GameCore
         /// </summary>
         public static System.Func<string> RuntimeSaveKeyProvider;
 
+        /// <summary>
+        /// Optional runtime UI transition decorator (e.g. wired by com.gamecore.uianimation at BeforeSceneLoad)
+        /// that wraps the configured fallback transition so views with UIAnimator automatically play Show/Hide timelines.
+        /// </summary>
+        public static System.Func<IUITransition, IUITransition> RuntimeUITransitionDecorator;
+
+        public static IUITransition ResolveTransition(IUITransition fallback)
+        {
+            return RuntimeUITransitionDecorator != null ? RuntimeUITransitionDecorator(fallback) : fallback;
+        }
+
         public override void Install(ServiceContainer container)
         {
             if (_enableAssets)
@@ -118,9 +129,10 @@ namespace GameCore
 
             if (_enableUI)
             {
-                IUITransition transition = _useFadeTransition
+                IUITransition fallback = _useFadeTransition
                     ? new CanvasGroupFadeTransition(_fadeDuration)
                     : new InstantUITransition();
+                IUITransition transition = ResolveTransition(fallback);
 
                 UIRootConfig cfg = _sceneUIRoot != null ? _sceneUIRoot.Config : UIRootConfig.PortraitOverlay;
                 container.Install(new UIModuleInstaller(_uiCatalog, cfg, transition, _sceneUIRoot));

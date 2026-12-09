@@ -25,11 +25,16 @@ namespace GameCore.UI
             _fadeDuration = fadeDuration;
         }
 
+        public static System.Func<IUITransition, IUITransition> RuntimeUITransitionDecorator;
+
         public override void Install(ServiceContainer container)
         {
-            IUITransition transition = _useFadeTransition
+            IUITransition fallback = _useFadeTransition
                 ? new CanvasGroupFadeTransition(_fadeDuration)
                 : new InstantUITransition();
+
+            var decorator = RuntimeUITransitionDecorator ?? GameCoreRoot.RuntimeUITransitionDecorator;
+            IUITransition transition = decorator != null ? decorator(fallback) : fallback;
 
             UIRootConfig cfg = _sceneUIRoot != null ? _sceneUIRoot.Config : UIRootConfig.PortraitOverlay;
             container.Install(new UIModuleInstaller(_uiCatalog, cfg, transition, _sceneUIRoot));
