@@ -2,17 +2,9 @@ using System;
 using System.Collections.Generic;
 using GameCore.Abstractions;
 using GameCore.Kernel;
-using UnityEngine;
 
 namespace GameCore.Data
 {
-    [CreateAssetMenu(fileName = "DataCatalogSO", menuName = "GameCore/Data/Data Catalog")]
-    public sealed class DataCatalogSO : ScriptableObject
-    {
-        [Tooltip("Baked DataTableSO assets registered into Core.Data at boot.")]
-        public List<DataTableBaseSO> Tables = new List<DataTableBaseSO>();
-    }
-
     public sealed class DataTableService : IDataTableService
     {
         private readonly Dictionary<Type, DataTableBaseSO> _tablesByType = new Dictionary<Type, DataTableBaseSO>(16);
