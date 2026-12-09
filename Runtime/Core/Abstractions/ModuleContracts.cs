@@ -117,6 +117,26 @@ namespace GameCore.Abstractions
         }
     }
 
+    public readonly struct PoolEntryStats
+    {
+        public readonly string Name;
+        public readonly string Group;
+        public readonly int ActiveCount;
+        public readonly int InactiveCount;
+        public readonly int TotalCount;
+        public readonly int PeakActiveCount;
+
+        public PoolEntryStats(string name, string group, int activeCount, int inactiveCount, int peakActiveCount)
+        {
+            Name = name;
+            Group = group;
+            ActiveCount = activeCount;
+            InactiveCount = inactiveCount;
+            TotalCount = activeCount + inactiveCount;
+            PeakActiveCount = peakActiveCount;
+        }
+    }
+
     public interface IPrefabPoolService : IDisposable
     {
         // Sync prefab-direct APIs (0 async overhead)
@@ -164,6 +184,7 @@ namespace GameCore.Abstractions
         bool IsSpawned(Component component);
         bool TryGetStats(GameObject prefab, out PoolStats stats);
         bool TryGetStats(string poolKey, out PoolStats stats);
+        IReadOnlyList<PoolEntryStats> GetAllStats();
     }
 
     // ===========================
@@ -612,6 +633,7 @@ namespace GameCore.Abstractions
         TView Get<TView>() where TView : Component, IUIView;
         bool TryGet<TView>(out TView view) where TView : Component, IUIView;
         bool IsOpen<TView>() where TView : Component, IUIView;
+        IReadOnlyDictionary<Type, bool> GetOpenViewsSnapshot();
         void SetInputBlocked(bool blocked);
     }
 

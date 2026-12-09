@@ -30,6 +30,9 @@ namespace GameCore.Web
             public int RefCount;
         }
 
+        /// <summary>Optional zero-overhead global hook for debug Network Monitor: (method, url, statusCode, latencyMs, bytes, fromCache).</summary>
+        public static Action<string, string, long, float, long, bool> OnGlobalWebRequestCompleted;
+
         private readonly ILogService _log;
         private readonly string _cacheDir;
         private readonly Dictionary<string, string> _defaultHeaders = new(StringComparer.OrdinalIgnoreCase);
@@ -361,6 +364,7 @@ namespace GameCore.Web
                 {
                     if (_disposed) break;
 
+                    float reqStart = Time.realtimeSinceStartup;
                     using var req = UnityWebRequest.Get(url);
                     ApplyHeadersAndTimeout(req, opt);
 
@@ -377,13 +381,17 @@ namespace GameCore.Web
 
                     if (_disposed) break;
 
+                    float elapsedMs = (Time.realtimeSinceStartup - reqStart) * 1000f;
                     if (req.result == UnityWebRequest.Result.Success)
                     {
                         result = req.downloadHandler.data;
+                        OnGlobalWebRequestCompleted?.Invoke("GET", url, req.responseCode, elapsedMs, result != null ? result.Length : 0L, false);
                         if (cachePath != null && result != null && result.Length > 0)
                             TryWriteDiskCache(cachePath, result);
                         break;
                     }
+
+                    OnGlobalWebRequestCompleted?.Invoke("GET", url, req.responseCode, elapsedMs, 0L, false);
 
                     if (!ShouldRetry(req, attempt, maxAttempts))
                     {

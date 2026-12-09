@@ -82,6 +82,12 @@ namespace GameCore
             _useFadeTransition = useFadeTransition;
         }
 
+        /// <summary>
+        /// Optional runtime save-key provider (e.g. wired by GameCore.Security compiled XOR vault at BeforeSceneLoad)
+        /// so production Scenes never store plaintext encryption passphrases in level0!
+        /// </summary>
+        public static System.Func<string> RuntimeSaveKeyProvider;
+
         public override void Install(ServiceContainer container)
         {
             if (_enableAssets)
@@ -98,7 +104,10 @@ namespace GameCore
                     Compress = _compressSaves,
                     KeepBackup = _keepBackup
                 };
-                container.Install(new StorageModuleInstaller(_encryptionKey, opt));
+                string resolvedKey = !string.IsNullOrEmpty(_encryptionKey)
+                    ? _encryptionKey
+                    : (RuntimeSaveKeyProvider != null ? RuntimeSaveKeyProvider() : string.Empty);
+                container.Install(new StorageModuleInstaller(resolvedKey, opt));
             }
 
             if (_enablePooling)

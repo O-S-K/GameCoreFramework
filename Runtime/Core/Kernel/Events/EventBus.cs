@@ -218,6 +218,9 @@ namespace GameCore.Kernel
             }
         }
 
+        /// <summary>Optional zero-overhead global hook for external debug tools (e.g. com.gamecore.debug EventBus Monitor).</summary>
+        public static Action<Type> OnGlobalEventPublished;
+
         private readonly Dictionary<Type, IChannel> _channels = new(32);
         private readonly ILogService _log;
 
@@ -237,6 +240,7 @@ namespace GameCore.Kernel
 
         public void Publish<T>(in T evt, bool sticky = false) where T : struct, IEvent
         {
+            OnGlobalEventPublished?.Invoke(typeof(T));
             if (sticky)
             {
                 GetOrCreateChannel<T>().PublishSync(in evt, true);
@@ -249,6 +253,7 @@ namespace GameCore.Kernel
 
         public UniTask PublishAsync<T>(T evt, bool sticky = false, CancellationToken ct = default) where T : struct, IEvent
         {
+            OnGlobalEventPublished?.Invoke(typeof(T));
             if (sticky)
                 return GetOrCreateChannel<T>().PublishAsync(evt, true, ct);
 

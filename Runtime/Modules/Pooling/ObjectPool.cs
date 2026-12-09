@@ -171,7 +171,9 @@ namespace GameCore.Pooling
 
         private sealed class PoolBucket : IDisposable
         {
+            public string Name;
             public string Group;
+            public int PeakActiveCount;
             public AssetHandle<GameObject> AssetHandle;
             public ObjectPool<GameObject> Pool;
             public readonly Dictionary<(GameObject, Type), Component> ComponentCache = new(32);
@@ -473,6 +475,32 @@ namespace GameCore.Pooling
             return false;
         }
 
+        public IReadOnlyList<PoolEntryStats> GetAllStats()
+        {
+            var unique = new HashSet<PoolBucket>();
+            var list = new List<PoolEntryStats>(_bucketsByKey.Count + _bucketsByPrefab.Count);
+
+            foreach (var kv in _bucketsByKey)
+            {
+                if (kv.Value != null && unique.Add(kv.Value))
+                {
+                    string name = !string.IsNullOrEmpty(kv.Key) ? kv.Key : kv.Value.Name;
+                    list.Add(new PoolEntryStats(name, kv.Value.Group, kv.Value.Pool.ActiveCount, kv.Value.Pool.InactiveCount, kv.Value.PeakActiveCount));
+                }
+            }
+
+            foreach (var kv in _bucketsByPrefab)
+            {
+                if (kv.Value != null && unique.Add(kv.Value))
+                {
+                    string name = !string.IsNullOrEmpty(kv.Value.Name) ? kv.Value.Name : (kv.Key != null ? kv.Key.name : "<Prefab>");
+                    list.Add(new PoolEntryStats(name, kv.Value.Group, kv.Value.Pool.ActiveCount, kv.Value.Pool.InactiveCount, kv.Value.PeakActiveCount));
+                }
+            }
+
+            return list;
+        }
+
         public void Despawn(Component component)
         {
             if (component != null) Despawn(component.gameObject);
@@ -573,7 +601,7 @@ namespace GameCore.Pooling
             {
                 _groupRoots.Remove(normalized);
                 if (groupRoot != null)
-                    UnityEngine.Object.Destroy(groupRoot.gameObject);
+                    DestroySafe(groupRoot.gameObject);
             }
         }
 
@@ -597,7 +625,7 @@ namespace GameCore.Pooling
 
             if (_poolRoot != null)
             {
-                UnityEngine.Object.Destroy(_poolRoot.gameObject);
+                DestroySafe(_poolRoot.gameObject);
                 _poolRoot = null;
             }
         }
@@ -618,6 +646,8 @@ namespace GameCore.Pooling
             go.SetActive(true);
 
             _instanceToBucket[go] = bucket;
+            if (bucket.Pool.ActiveCount > bucket.PeakActiveCount)
+                bucket.PeakActiveCount = bucket.Pool.ActiveCount;
             NotifyPoolables(bucket, go, spawned: true);
             return go;
         }
@@ -671,8 +701,7 @@ namespace GameCore.Pooling
                 {
                     if (bucket != null && obj != null)
                         bucket.InstanceMetas.Remove(obj);
-                    if (obj != null)
-                        UnityEngine.Object.Destroy(obj);
+                    DestroySafe(obj);
                 },
                 maxCapacity: maxSize,
                 limitMode: limitMode,
@@ -688,6 +717,7 @@ namespace GameCore.Pooling
 
             bucket = new PoolBucket
             {
+                Name = prefab != null ? prefab.name : "Unknown",
                 Group = normalizedGroup,
                 AssetHandle = handle,
                 Pool = pool
@@ -815,10 +845,18 @@ namespace GameCore.Pooling
             if (_poolRoot == null)
             {
                 var go = new GameObject("[GameCore.PoolRoot]");
-                UnityEngine.Object.DontDestroyOnLoad(go);
+                if (Application.isPlaying)
+                    UnityEngine.Object.DontDestroyOnLoad(go);
                 _poolRoot = go.transform;
             }
             return _poolRoot;
+        }
+
+        private static void DestroySafe(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) UnityEngine.Object.Destroy(obj);
+            else UnityEngine.Object.DestroyImmediate(obj);
         }
 
         private Transform EnsureGroupRoot(string group)

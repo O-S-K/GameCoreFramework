@@ -98,6 +98,11 @@ namespace GameCore.Kernel
     {
         private readonly List<ILogSink> _sinks = new(4);
 
+        /// <summary>Optional external category filter hook (used by com.gamecore.debug Editor Log Channel Filter). Return false to mute a category.</summary>
+        public static Func<string, bool> GlobalCategoryFilter;
+        /// <summary>Optional external minimum log level override (e.g. from Editor Log Channel Filter).</summary>
+        public static LogLevel? GlobalMinLevelOverride;
+
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         public LogLevel MinLevel { get; set; } = LogLevel.Info;
 #else
@@ -120,7 +125,11 @@ namespace GameCore.Kernel
 
         public void Log(LogLevel level, string category, string message)
         {
-            if (level < MinLevel || MinLevel == LogLevel.None) return;
+            LogLevel effectiveMin = GlobalMinLevelOverride ?? MinLevel;
+            if (level < effectiveMin || effectiveMin == LogLevel.None) return;
+            if (GlobalCategoryFilter != null && !string.IsNullOrEmpty(category) && !GlobalCategoryFilter(category))
+                return;
+
             for (int i = 0; i < _sinks.Count; i++)
                 _sinks[i].Write(level, category, message);
         }
