@@ -204,8 +204,24 @@ namespace GameCore.Pooling
         private readonly Dictionary<string, Transform> _groupRoots = new(8);
         private readonly HashSet<string> _sceneBoundGroups = new();
 
+        private static bool s_isQuitting;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticQuittingFlag()
+        {
+            s_isQuitting = false;
+            Application.quitting -= HandleApplicationQuitting;
+            Application.quitting += HandleApplicationQuitting;
+        }
+
+        private static void HandleApplicationQuitting() => s_isQuitting = true;
+
         private Transform _poolRoot;
+        private bool _rootWasCreated;
+        private bool _isDisposed;
         private IDisposable _sceneUnloadSub;
+
+        private bool IsTearingDown => _isDisposed || s_isQuitting || (_rootWasCreated && _poolRoot == null);
 
         public int ActiveInstanceCount => _instanceToBucket.Count;
 
@@ -266,14 +282,14 @@ namespace GameCore.Pooling
         // ===========================
         public void Prewarm(GameObject prefab, int count, string group = "Default", int maxSize = 0, PoolLimitMode limitMode = PoolLimitMode.Expand)
         {
-            if (prefab == null || count <= 0) return;
+            if (prefab == null || count <= 0 || IsTearingDown) return;
             var bucket = GetOrCreatePrefabBucket(prefab, group, maxSize, limitMode);
             bucket.Pool.Prewarm(count);
         }
 
         public void Prewarm(string poolKey, GameObject prefab, int count, string group = "Default", int maxSize = 0, PoolLimitMode limitMode = PoolLimitMode.Expand)
         {
-            if (prefab == null) return;
+            if (prefab == null || IsTearingDown) return;
             var bucket = GetOrCreatePrefabBucket(prefab, group, maxSize, limitMode);
             if (!string.IsNullOrEmpty(poolKey))
                 _bucketsByKey[poolKey] = bucket;
@@ -284,7 +300,7 @@ namespace GameCore.Pooling
 
         public void RegisterKey(string poolKey, GameObject prefab, string group = "Default", int maxSize = 0, PoolLimitMode limitMode = PoolLimitMode.Expand)
         {
-            if (string.IsNullOrEmpty(poolKey) || prefab == null) return;
+            if (string.IsNullOrEmpty(poolKey) || prefab == null || IsTearingDown) return;
             var bucket = GetOrCreatePrefabBucket(prefab, group, maxSize, limitMode);
             _bucketsByKey[poolKey] = bucket;
         }
@@ -310,7 +326,7 @@ namespace GameCore.Pooling
             int maxSize = 0,
             PoolLimitMode limitMode = PoolLimitMode.Expand)
         {
-            if (prefab == null) return null;
+            if (prefab == null || IsTearingDown) return null;
             var bucket = GetOrCreatePrefabBucket(prefab, group, maxSize, limitMode);
             return SpawnFromBucket(bucket, position, rotation, parent);
         }
@@ -333,7 +349,7 @@ namespace GameCore.Pooling
             int maxSize = 0,
             PoolLimitMode limitMode = PoolLimitMode.Expand) where TComponent : Component
         {
-            if (prefab == null) return null;
+            if (prefab == null || IsTearingDown) return null;
             var bucket = GetOrCreatePrefabBucket(prefab.gameObject, group, maxSize, limitMode);
             var go = SpawnFromBucket(bucket, position, rotation, parent);
             return go != null ? GetCachedComponent<TComponent>(bucket, go) : null;
@@ -512,9 +528,17 @@ namespace GameCore.Pooling
 
             CancelPendingDespawn(instance);
 
+            if (IsTearingDown)
+            {
+                // During PlayMode exit / OnDestroy teardown, [GameCore.PoolRoot] may already be destroyed by Unity.
+                // Never respawn [GameCore.PoolRoot] or reparent into a closing scene!
+                _instanceToBucket.Remove(instance);
+                return;
+            }
+
             if (!_instanceToBucket.TryGetValue(instance, out var bucket))
             {
-                UnityEngine.Object.Destroy(instance);
+                DestroySafe(instance);
                 return;
             }
 
@@ -522,7 +546,10 @@ namespace GameCore.Pooling
             NotifyPoolables(bucket, instance, spawned: false);
             ResetTransientRenderers(bucket, instance);
             instance.SetActive(false);
-            instance.transform.SetParent(EnsureGroupRoot(bucket.Group), false);
+
+            var groupRoot = EnsureGroupRoot(bucket.Group);
+            if (groupRoot != null)
+                instance.transform.SetParent(groupRoot, false);
             bucket.Pool.Return(instance);
         }
 
@@ -607,6 +634,9 @@ namespace GameCore.Pooling
 
         public void Dispose()
         {
+            if (_isDisposed) return;
+            _isDisposed = true;
+
             _sceneUnloadSub?.Dispose();
             _sceneUnloadSub = null;
 
@@ -842,12 +872,14 @@ namespace GameCore.Pooling
 
         private Transform EnsurePoolRoot()
         {
+            if (IsTearingDown) return null;
             if (_poolRoot == null)
             {
                 var go = new GameObject("[GameCore.PoolRoot]");
                 if (Application.isPlaying)
                     UnityEngine.Object.DontDestroyOnLoad(go);
                 _poolRoot = go.transform;
+                _rootWasCreated = true;
             }
             return _poolRoot;
         }
@@ -861,12 +893,16 @@ namespace GameCore.Pooling
 
         private Transform EnsureGroupRoot(string group)
         {
+            if (IsTearingDown) return null;
             string normalized = NormalizeGroup(group);
             if (_groupRoots.TryGetValue(normalized, out var existing) && existing != null)
                 return existing;
 
+            var root = EnsurePoolRoot();
+            if (root == null) return null;
+
             var groupGo = new GameObject($"[Group] {normalized}");
-            groupGo.transform.SetParent(EnsurePoolRoot(), false);
+            groupGo.transform.SetParent(root, false);
             _groupRoots[normalized] = groupGo.transform;
             return groupGo.transform;
         }
