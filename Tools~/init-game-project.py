@@ -63,8 +63,9 @@ def main():
     if agents_skills.is_dir():
         copy_tree(agents_skills, target / ".claude" / "skills", args.force, counters)
 
-    # 3. Copy tools/depgraph.py and tools/init-game-project.py
+    # 3. Copy tools/depgraph.py, tools/perf-audit.py, and tools/pre-commit
     copy_file(tools_dir / "depgraph.py", target / "tools" / "depgraph.py", args.force, counters)
+    copy_file(tools_dir / "perf-audit.py", target / "tools" / "perf-audit.py", args.force, counters)
     copy_file(tools_dir / "pre-commit", target / "tools" / "pre-commit", args.force, counters)
 
     # 4. Ensure Docs/plans/archive/.gitkeep exists

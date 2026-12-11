@@ -8,3 +8,4 @@ Follow `AGENTS.md` as the single source of truth for this project.
 Always read `Docs/ARCHITECTURE.md` and `Docs/CONVENTIONS.md` before designing or editing code.
 Never edit `.prefab`, `.unity`, or `.asset` YAML manually when Unity MCP is available.
 Run `python tools/depgraph.py --root . --check` before completing structural or assembly changes.
+Run `python tools/perf-audit.py --root .` and follow `.agents/skills/gamecore-perf-audit/SKILL.md` for performance audits and FPS optimization tasks.

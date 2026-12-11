@@ -21,6 +21,12 @@ function normalizeText(str) {
 
 const RULES = [
   {
+    skill: "gamecore-perf-audit",
+    reason: "Performance profiling, FPS drop, GC allocation, Draw Call, or Canvas rebuild optimization detected",
+    promptPattern: /\b(fps|lag|giat|tut\s*fps|hieu\s*nang|toi\s*uu|perf|performance|profiler|draw\s*call|batching|instancing|gc\s*alloc|canvas\s*rebuild|memory\s*leak|chong\s*giat|cham|nang\s*may)\b/i,
+    filePattern: /(Simulation|Pool|ComboFx|Performance|Profiler|SpatialHash)/i,
+  },
+  {
     skill: "gamecore-ui-screen",
     reason: "UI screen, popup, prefab, CanvasScaler, or Figma workflow detected",
     promptPattern: /\b(popup|screen|hud|ui\b|figma|prefab|canvas|scrollview|button|animator|man hinh|giao dien)\b/i,

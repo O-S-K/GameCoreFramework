@@ -36,6 +36,7 @@ Before exploring the repo, read:
 
 ## 4. Team Skills (`.agents/skills/` & `.claude/skills/`)
 - `gamecore-feature-workflow` — End-to-end feature planning, TDD, and handoff.
+- `gamecore-perf-audit` — Static (`tools/perf-audit.py`) + live ProfilerRecorder performance audit & GameCore optimization playbook.
 - `gamecore-code-review` — Mandatory pre-done architecture, GC, and test checklist.
 - `gamecore-ui-screen` — Spec/Figma to MVP View/Presenter + UIAnimator + Prefab via Unity MCP.
 - `gamecore-data-table` — CSV / Google Sheets / SheetGuard → Baked `DataTableSO` + validation.
