@@ -32,7 +32,7 @@ namespace GameCore.Kernel
 
     public sealed class UnityConsoleLogSink : ILogSink
     {
-#if UNITY_EDITOR
+#if UNITY_EDITOR || GAMECORE_DEBUG || DEVELOPMENT_BUILD
         private static readonly string[] s_AutoPalette =
         {
             "#56B6C2", // Cyan
@@ -55,6 +55,9 @@ namespace GameCore.Kernel
                 case "Web": return "#D19A66";
                 case "Scene": return "#4EC9B0";
                 case "Boot": return "#89DDFF";
+                case "Performance": return "#7FD8BE";
+                case "Data": return "#F2C57C";
+                case "Security": return "#E06C75";
                 default:
                     int hash = category.GetHashCode() & 0x7FFFFFFF;
                     return s_AutoPalette[hash % s_AutoPalette.Length];
@@ -62,6 +65,7 @@ namespace GameCore.Kernel
         }
 #endif
 
+        [HideInCallstack]
         public void Write(LogLevel level, string category, string message)
         {
             string formatted;
@@ -71,7 +75,7 @@ namespace GameCore.Kernel
             }
             else
             {
-#if UNITY_EDITOR
+#if UNITY_EDITOR || GAMECORE_DEBUG || DEVELOPMENT_BUILD
                 formatted = $"<b><color={GetCategoryHexColor(category)}>[{category}]</color></b> {message}";
 #else
                 formatted = $"[{category}] {message}";
@@ -123,6 +127,7 @@ namespace GameCore.Kernel
 
         public void RemoveSink(ILogSink sink) => _sinks.Remove(sink);
 
+        [HideInCallstack]
         public void Log(LogLevel level, string category, string message)
         {
             LogLevel effectiveMin = GlobalMinLevelOverride ?? MinLevel;
@@ -134,9 +139,13 @@ namespace GameCore.Kernel
                 _sinks[i].Write(level, category, message);
         }
 
+        [HideInCallstack]
         public void Trace(string message, string category = null) => Log(LogLevel.Trace, category, message);
+        [HideInCallstack]
         public void Info(string message, string category = null) => Log(LogLevel.Info, category, message);
+        [HideInCallstack]
         public void Warn(string message, string category = null) => Log(LogLevel.Warning, category, message);
+        [HideInCallstack]
         public void Error(string message, string category = null) => Log(LogLevel.Error, category, message);
     }
 }
