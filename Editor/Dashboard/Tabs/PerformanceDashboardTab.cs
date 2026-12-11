@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using GameCore.Abstractions;
+using GameCore.Editor.Performance;
 using GameCore.Performance;
 using UnityEditor;
 using UnityEngine;
@@ -18,6 +19,8 @@ namespace GameCore.Editor.Dashboard.Tabs
         private UnityEditor.Editor _profileEditor;
         private DeviceHardwareSpecs _currentSpecs;
         private DeviceTier _detectedTier;
+        private PerfAuditReport _auditReport;
+        private Vector2 _auditScroll;
 
         public string Id => "prod.performance";
         public string Title => "Performance & Tiers";
@@ -66,7 +69,80 @@ namespace GameCore.Editor.Dashboard.Tabs
         {
             DrawHardwareClassificationCard();
             DrawLiveControlsCard();
+            DrawPerformanceAuditorCard();
             DrawProfileAssetCard();
+        }
+
+        private void DrawPerformanceAuditorCard()
+        {
+            GameCoreDashboardStyles.BeginCard(
+                "Project Performance Auditor (GPU Instancing • UI Outline • Pool Caps)",
+                "Scans project assets for common mobile/horde FPS killers and provides safe 1-click Auto-Fix.");
+
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("Scan Project (Assets/)", GUILayout.Height(26f), GUILayout.Width(170f)))
+                _auditReport = ProjectPerformanceAuditor.RunAudit("Assets");
+
+            using (new EditorGUI.DisabledScope(_auditReport == null || _auditReport.AutoFixableCount == 0))
+            {
+                var prevBg = GUI.backgroundColor;
+                if (_auditReport != null && _auditReport.AutoFixableCount > 0)
+                    GUI.backgroundColor = new Color(0.32f, 0.78f, 0.44f);
+                if (GUILayout.Button($"Auto-Fix Safe ({(_auditReport != null ? _auditReport.AutoFixableCount : 0)})", GUILayout.Height(26f), GUILayout.Width(155f)))
+                {
+                    int fixedCount = ProjectPerformanceAuditor.AutoFixSafeIssues("Assets");
+                    Debug.Log($"[GameCore Performance Auditor] Auto-fixed {fixedCount} asset(s).");
+                    _auditReport = ProjectPerformanceAuditor.RunAudit("Assets");
+                }
+                GUI.backgroundColor = prevBg;
+            }
+
+            GUILayout.FlexibleSpace();
+            if (_auditReport != null)
+            {
+                bool clean = _auditReport.CriticalCount == 0 && _auditReport.WarningCount == 0;
+                GameCoreDashboardStyles.DrawStatusPill(
+                    clean ? "CLEAN" : $"{_auditReport.CriticalCount} CRIT • {_auditReport.WarningCount} WARN",
+                    clean ? new Color(0.18f, 0.62f, 0.34f) : new Color(0.76f, 0.44f, 0.14f));
+            }
+            EditorGUILayout.EndHorizontal();
+
+            if (_auditReport != null)
+            {
+                EditorGUILayout.Space(4f);
+                EditorGUILayout.LabelField(
+                    $"Scanned {_auditReport.MaterialsScanned} Materials  •  {_auditReport.PrefabsScanned} Prefabs  •  {_auditReport.PoolCatalogsScanned} PoolCatalogs  •  {_auditReport.Issues.Count} finding(s)",
+                    EditorStyles.miniLabel);
+
+                if (_auditReport.Issues.Count == 0)
+                {
+                    EditorGUILayout.HelpBox("No GPU Instancing, UI Outline, or PoolCatalogSO performance issues detected!", MessageType.Info);
+                }
+                else
+                {
+                    _auditScroll = EditorGUILayout.BeginScrollView(_auditScroll, GUILayout.MaxHeight(200f));
+                    for (int i = 0; i < _auditReport.Issues.Count; i++)
+                    {
+                        var issue = _auditReport.Issues[i];
+                        EditorGUILayout.BeginHorizontal(EditorStyles.helpBox);
+                        string badge = issue.Severity == PerfAuditSeverity.Critical ? "[CRIT]" : (issue.Severity == PerfAuditSeverity.Warning ? "[WARN]" : "[INFO]");
+                        EditorGUILayout.LabelField($"{badge} [{issue.Category}] {issue.Message}", EditorStyles.wordWrappedMiniLabel);
+                        if (!string.IsNullOrEmpty(issue.AssetPath) && GUILayout.Button("Ping", GUILayout.Width(44f), GUILayout.Height(18f)))
+                        {
+                            var obj = AssetDatabase.LoadMainAssetAtPath(issue.AssetPath);
+                            if (obj != null)
+                            {
+                                Selection.activeObject = obj;
+                                EditorGUIUtility.PingObject(obj);
+                            }
+                        }
+                        EditorGUILayout.EndHorizontal();
+                    }
+                    EditorGUILayout.EndScrollView();
+                }
+            }
+
+            GameCoreDashboardStyles.EndCard();
         }
 
         private void DrawHardwareClassificationCard()

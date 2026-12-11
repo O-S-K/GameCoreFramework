@@ -183,6 +183,21 @@ namespace GameCore.UI
         protected virtual void OnShown() { }
         protected virtual void OnWillHide() { }
         protected virtual void OnHidden() { }
+
+        /// <summary>
+        /// Isolates a high-frequency moving/fading UI container (damage numbers, floating bars, spinners)
+        /// onto its own nested Canvas without a GraphicRaycaster, preventing full parent HUD Canvas rebuilds every frame.
+        /// </summary>
+        protected static Canvas IsolateDynamicContainer(RectTransform container, bool overrideSorting = false, int sortingOrder = 0)
+        {
+            if (container == null) return null;
+            var sub = container.GetComponent<Canvas>();
+            if (sub == null) sub = container.gameObject.AddComponent<Canvas>();
+            sub.overrideSorting = overrideSorting;
+            if (overrideSorting) sub.sortingOrder = sortingOrder;
+            sub.additionalShaderChannels = AdditionalCanvasShaderChannels.None;
+            return sub;
+        }
     }
 
     /// <summary>
@@ -208,12 +223,38 @@ namespace GameCore.UI
         where TView : class, IUIView
     {
         private bool _isAttached;
+        private bool _isDirty;
+        private bool _isDirtyImmediate;
+        private float _dirtyElapsed;
 
         protected TView View { get; private set; }
         protected TModel Model { get; private set; }
         protected IAssetScope Assets { get; private set; }
         protected SubscriptionBag Subscriptions { get; } = new();
         protected CancellationToken ViewToken { get; private set; }
+
+        /// <summary>Marks this presenter's view dirty for coalesced refresh (prevents 60-120x/frame UI rebuilds).</summary>
+        protected void MarkDirty(bool immediate = false)
+        {
+            _isDirty = true;
+            if (immediate) _isDirtyImmediate = true;
+        }
+
+        /// <summary>
+        /// Call from a Tick/LateTick handler to flush coalesced UI updates at most once per <paramref name="minIntervalSeconds"/>
+        /// (or immediately if <see cref="MarkDirty"/> was called with immediate: true). Zero GC allocations.
+        /// </summary>
+        protected bool ConsumeDirty(float dt, float minIntervalSeconds = 0.08f)
+        {
+            _dirtyElapsed += dt;
+            if (!_isDirty) return false;
+            if (!_isDirtyImmediate && _dirtyElapsed < minIntervalSeconds) return false;
+
+            _isDirty = false;
+            _isDirtyImmediate = false;
+            _dirtyElapsed = 0f;
+            return true;
+        }
 
         public async UniTask AttachAndOpenAsync(IUIView view, object model, IAssetScope viewAssets, CancellationToken viewToken)
         {
@@ -223,6 +264,9 @@ namespace GameCore.UI
             Assets = viewAssets;
             ViewToken = viewToken;
             _isAttached = true;
+            _isDirty = false;
+            _isDirtyImmediate = false;
+            _dirtyElapsed = 0f;
             await OnOpenAsync(Model, viewToken);
         }
 
@@ -230,6 +274,9 @@ namespace GameCore.UI
         {
             if (!_isAttached) return;
             _isAttached = false;
+            _isDirty = false;
+            _isDirtyImmediate = false;
+            _dirtyElapsed = 0f;
             OnClose();
             Subscriptions.Clear();
             View = null;

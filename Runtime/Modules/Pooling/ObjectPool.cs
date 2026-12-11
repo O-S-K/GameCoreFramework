@@ -19,12 +19,23 @@ namespace GameCore.Pooling
         private readonly Func<T> _factory;
         private readonly Action<T> _onDestroy;
         private readonly Action<T> _onForceRecycle;
-        private readonly int _maxCapacity;
+        private int _maxCapacity;
         private readonly PoolLimitMode _limitMode;
 
         public int ActiveCount => _activeNodes.Count;
         public int InactiveCount => _inactive.Count;
         public int TotalCount => _activeNodes.Count + _inactive.Count;
+        public int MaxCapacity => _maxCapacity;
+
+        /// <summary>
+        /// Raises the pool's max capacity ceiling if a runtime caller requests a larger cap than PoolCatalogSO configured.
+        /// Never shrinks an existing ceiling and leaves unlimited (0) pools untouched.
+        /// </summary>
+        public void EnsureMinMaxCapacity(int minCapacity)
+        {
+            if (_maxCapacity > 0 && minCapacity > _maxCapacity)
+                _maxCapacity = minCapacity;
+        }
 
         public ObjectPool(
             Func<T> factory,
@@ -685,7 +696,10 @@ namespace GameCore.Pooling
         private PoolBucket GetOrCreatePrefabBucket(GameObject prefab, string group, int maxSize, PoolLimitMode limitMode)
         {
             if (_bucketsByPrefab.TryGetValue(prefab, out var existing))
+            {
+                if (maxSize > 0) existing.Pool.EnsureMinMaxCapacity(maxSize);
                 return existing;
+            }
 
             var bucket = CreateBucket(prefab, default, group, maxSize, limitMode);
             _bucketsByPrefab[prefab] = bucket;
@@ -696,7 +710,10 @@ namespace GameCore.Pooling
             string assetKey, string group, int maxSize, PoolLimitMode limitMode, CancellationToken ct)
         {
             if (_bucketsByKey.TryGetValue(assetKey, out var existing))
+            {
+                if (maxSize > 0) existing.Pool.EnsureMinMaxCapacity(maxSize);
                 return existing;
+            }
 
             var handle = await _assets.LoadAsync<GameObject>(assetKey, ct);
             if (!handle.IsValid) return null;

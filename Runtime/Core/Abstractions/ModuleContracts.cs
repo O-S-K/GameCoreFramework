@@ -343,6 +343,10 @@ namespace GameCore.Abstractions
 
     public interface IAutoSaveService : IDisposable
     {
+        /// <summary>Registers a reusable save source once so subsequent <see cref="MarkDirty(string, float?)"/> calls allocate 0 bytes.</summary>
+        void RegisterSource<T>(string key, Func<T> dataSnapshotProvider, StorageOptions? options = null, float defaultDebounceSeconds = 1.5f);
+        /// <summary>Zero-GC dirty trigger for a source previously registered via <see cref="RegisterSource{T}"/>.</summary>
+        void MarkDirty(string key, float? debounceSeconds = null);
         void MarkDirty<T>(string key, Func<T> dataSnapshotProvider, StorageOptions? options = null, float debounceSeconds = 1.5f);
         UniTask FlushAllAsync(CancellationToken ct = default);
         void FlushAllImmediate();

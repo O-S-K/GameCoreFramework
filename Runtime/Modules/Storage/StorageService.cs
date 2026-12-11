@@ -353,10 +353,12 @@ namespace GameCore.Storage
             public Func<UniTask> SaveAsyncAction;
             public Action SaveSyncAction;
             public float RemainingSeconds;
+            public float DefaultDebounceSeconds;
         }
 
         private readonly IStorageService _storage;
         private readonly AppBootstrapper _bootstrapper;
+        private readonly Dictionary<string, DirtyEntry> _registeredSources = new(8);
         private readonly Dictionary<string, DirtyEntry> _dirty = new(16);
         private readonly List<DirtyEntry> _dueBuffer = new(8);
 
@@ -375,6 +377,32 @@ namespace GameCore.Storage
             }
         }
 
+        public void RegisterSource<T>(string key, Func<T> dataSnapshotProvider, StorageOptions? options = null, float defaultDebounceSeconds = 1.5f)
+        {
+            if (string.IsNullOrEmpty(key) || dataSnapshotProvider == null) return;
+
+            var effectiveOpt = options ?? _storage.DefaultOptions;
+            string compositeKey = $"{effectiveOpt.Location}|{effectiveOpt.SubFolder}|{effectiveOpt.CustomRootPath}|{key}";
+
+            _registeredSources[key] = new DirtyEntry
+            {
+                CompositeKey = compositeKey,
+                DefaultDebounceSeconds = Math.Max(0.1f, defaultDebounceSeconds),
+                RemainingSeconds = Math.Max(0.1f, defaultDebounceSeconds),
+                SaveAsyncAction = () => _storage.SaveAsync(key, dataSnapshotProvider(), options),
+                SaveSyncAction = () => _storage.Save(key, dataSnapshotProvider(), options)
+            };
+        }
+
+        public void MarkDirty(string key, float? debounceSeconds = null)
+        {
+            if (string.IsNullOrEmpty(key) || !_registeredSources.TryGetValue(key, out var entry))
+                return;
+
+            entry.RemainingSeconds = Math.Max(0.1f, debounceSeconds ?? entry.DefaultDebounceSeconds);
+            _dirty[entry.CompositeKey] = entry;
+        }
+
         public void MarkDirty<T>(string key, Func<T> dataSnapshotProvider, StorageOptions? options = null, float debounceSeconds = 1.5f)
         {
             if (string.IsNullOrEmpty(key) || dataSnapshotProvider == null) return;
@@ -385,6 +413,7 @@ namespace GameCore.Storage
             _dirty[compositeKey] = new DirtyEntry
             {
                 CompositeKey = compositeKey,
+                DefaultDebounceSeconds = Math.Max(0.1f, debounceSeconds),
                 RemainingSeconds = Math.Max(0.1f, debounceSeconds),
                 SaveAsyncAction = () => _storage.SaveAsync(key, dataSnapshotProvider(), options),
                 SaveSyncAction = () => _storage.Save(key, dataSnapshotProvider(), options)
