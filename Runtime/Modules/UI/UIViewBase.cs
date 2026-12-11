@@ -38,10 +38,12 @@ namespace GameCore.UI
             while (elapsed < _duration)
             {
                 ct.ThrowIfCancellationRequested();
+                if (go == null || group == null) return;
                 elapsed += Time.unscaledDeltaTime;
                 group.alpha = Mathf.Lerp(from, to, Mathf.Clamp01(elapsed / _duration));
                 await UniTask.Yield(PlayerLoopTiming.Update, ct);
             }
+            if (ct.IsCancellationRequested || go == null || group == null) return;
             group.alpha = to;
             group.interactable = enableInteractionAtEnd;
             group.blocksRaycasts = enableInteractionAtEnd;
@@ -65,6 +67,8 @@ namespace GameCore.UI
         private IUITransition _defaultTransition;
         private Canvas _selfCanvas;
         private GraphicRaycaster _selfRaycaster;
+        private int _transitionVersion;
+        private CancellationTokenSource _transitionCts;
 
         public UILayer Layer => _layer;
         public ViewClosePolicy ClosePolicy => _closePolicy;
@@ -77,31 +81,77 @@ namespace GameCore.UI
 
         internal void SetDefaultTransition(IUITransition transition) => _defaultTransition = transition;
 
+        protected virtual void OnDestroy()
+        {
+            CancelActiveTransition();
+        }
+
+        private void BeginTransition(CancellationToken externalCt, out int version, out CancellationToken token)
+        {
+            // Increment version BEFORE cancelling previous CTS so synchronous cancellation continuations
+            // immediately observe version != _transitionVersion!
+            version = ++_transitionVersion;
+            CancelActiveTransition();
+            _transitionCts = externalCt.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(externalCt)
+                : new CancellationTokenSource();
+            token = _transitionCts.Token;
+        }
+
+        private void CancelActiveTransition()
+        {
+            if (_transitionCts != null)
+            {
+                _transitionCts.Cancel();
+                _transitionCts.Dispose();
+                _transitionCts = null;
+            }
+        }
+
         public async UniTask ShowAsync(object model, CancellationToken ct)
         {
+            BeginTransition(ct, out int version, out var token);
             SetRenderedVisible(true);
             IsVisible = true;
-            await OnWillShowAsync(model, ct);
+            try
+            {
+                await OnWillShowAsync(model, token);
+                if (version != _transitionVersion || token.IsCancellationRequested) return;
 
-            var transition = CustomTransition ?? _defaultTransition;
-            if (transition != null)
-                await transition.PlayShowAsync(gameObject, ct);
+                var transition = CustomTransition ?? _defaultTransition;
+                if (transition != null)
+                    await transition.PlayShowAsync(gameObject, token);
 
-            OnShown();
+                if (version != _transitionVersion || token.IsCancellationRequested) return;
+                OnShown();
+            }
+            catch (OperationCanceledException) when (version != _transitionVersion)
+            {
+                // Superseded by a newer ShowAsync or HideAsync on this view; leave visibility to the newer transition.
+            }
         }
 
         public async UniTask HideAsync(CancellationToken ct)
         {
             if (!IsVisible) return;
 
+            BeginTransition(ct, out int version, out var token);
             OnWillHide();
-            var transition = CustomTransition ?? _defaultTransition;
-            if (transition != null)
-                await transition.PlayHideAsync(gameObject, ct);
+            try
+            {
+                var transition = CustomTransition ?? _defaultTransition;
+                if (transition != null)
+                    await transition.PlayHideAsync(gameObject, token);
 
-            IsVisible = false;
-            SetRenderedVisible(false);
-            OnHidden();
+                if (version != _transitionVersion || token.IsCancellationRequested) return;
+                IsVisible = false;
+                SetRenderedVisible(false);
+                OnHidden();
+            }
+            catch (OperationCanceledException) when (version != _transitionVersion)
+            {
+                // Superseded by a newer ShowAsync on this view; MUST NOT clear IsVisible or deactivate GameObject!
+            }
         }
 
         internal void SetRenderedVisible(bool visible)

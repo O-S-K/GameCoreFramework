@@ -31,6 +31,11 @@ namespace GameCore.UI
             public IUIPresenter Presenter;
             public IAssetScope ViewAssetScope;
             public CancellationTokenSource ViewCts;
+            public int LifecycleVersion;
+            public bool IsOpening;
+            public bool IsHiding;
+            public bool RemoveFromStackOnHideComplete;
+            public List<UniTaskCompletionSource> HideWaiters;
         }
 
         private sealed class QueuedPopupRequest
@@ -173,7 +178,7 @@ namespace GameCore.UI
                 {
                     var prev = stack[stack.Count - 1];
                     if (prev != record)
-                        await HideRecordInternalAsync(prev, removeFromStack: false, ct);
+                        await HideRecordInternalAsync(prev, removeFromStack: layer == UILayer.Popup, ct);
                 }
 
                 // Track Screen navigation history
@@ -214,7 +219,7 @@ namespace GameCore.UI
                 return cmp != 0 ? cmp : a.Sequence.CompareTo(b.Sequence);
             });
 
-            if (!_isProcessingQueue && _layerStacks[UILayer.Popup].Count == 0)
+            if (!_isProcessingQueue && !IsPopupLayerBusy())
                 ProcessQueueAsync(ct).Forget();
 
             return UniTask.CompletedTask;
@@ -233,6 +238,7 @@ namespace GameCore.UI
 
         public async UniTask CloseTopAsync(UILayer layer = UILayer.Popup, CancellationToken ct = default)
         {
+            if (layer == UILayer.Popup) PruneStalePopupRecords();
             var stack = _layerStacks[layer];
             if (stack.Count == 0) return;
 
@@ -262,6 +268,7 @@ namespace GameCore.UI
         public async UniTask<bool> GoBackAsync(CancellationToken ct = default)
         {
             // 1. Check Popup stack first
+            PruneStalePopupRecords();
             var popups = _layerStacks[UILayer.Popup];
             if (popups.Count > 0)
             {
@@ -343,12 +350,16 @@ namespace GameCore.UI
 
             foreach (var rec in _cachedViews.Values)
             {
+                rec.LifecycleVersion++;
+                rec.IsOpening = false;
+                rec.IsHiding = false;
+                CompleteHideWaiters(rec);
                 CleanupViewLifecycle(rec);
                 rec.Presenter?.Dispose();
                 if (rec.ViewComponent != null)
                 {
                     if (rec.LoadedFromAssets) _assets.ReleaseInstance(rec.ViewComponent.gameObject);
-                    else UnityEngine.Object.Destroy(rec.ViewComponent.gameObject);
+                    else DestroyUnityObject(rec.ViewComponent.gameObject);
                 }
             }
             _cachedViews.Clear();
@@ -359,17 +370,24 @@ namespace GameCore.UI
 
             if (_popupBackdrop != null)
             {
-                UnityEngine.Object.Destroy(_popupBackdrop);
+                DestroyUnityObject(_popupBackdrop);
                 _popupBackdrop = null;
                 _popupBackdropImage = null;
             }
 
             if (_ownsRootObject && _rootObject != null)
             {
-                UnityEngine.Object.Destroy(_rootObject);
+                DestroyUnityObject(_rootObject);
             }
             _rootObject = null;
             _activeRoot = null;
+        }
+
+        private static void DestroyUnityObject(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) UnityEngine.Object.Destroy(obj);
+            else UnityEngine.Object.DestroyImmediate(obj);
         }
 
         // ===========================
@@ -379,59 +397,145 @@ namespace GameCore.UI
         {
             var layer = record.View.Layer;
             var stack = _layerStacks[layer];
+            int version = ++record.LifecycleVersion;
+            record.IsOpening = true;
+            record.IsHiding = false;
+            record.RemoveFromStackOnHideComplete = false;
+            CompleteHideWaiters(record);
 
-            record.LastModel = model;
-            ResetViewLifecycle(record);
-
-            if (_presenterFactories.TryGetValue(record.ViewType, out var factory))
+            CancellationTokenSource linkedShowCts = null;
+            try
             {
-                record.Presenter ??= factory(_serviceScope);
-                _serviceScope.TryResolve<IAssetScope>(out var viewAssetScope);
-                record.ViewAssetScope = viewAssetScope;
-                await record.Presenter.AttachAndOpenAsync(record.View, model, record.ViewAssetScope, record.ViewCts.Token);
+                record.LastModel = model;
+                ResetViewLifecycle(record);
+
+                if (_presenterFactories.TryGetValue(record.ViewType, out var factory))
+                {
+                    record.Presenter ??= factory(_serviceScope);
+                    _serviceScope.TryResolve<IAssetScope>(out var viewAssetScope);
+                    record.ViewAssetScope = viewAssetScope;
+                    await record.Presenter.AttachAndOpenAsync(record.View, model, record.ViewAssetScope, record.ViewCts.Token);
+                    if (record.LifecycleVersion != version) return;
+                }
+
+                stack.Remove(record);
+                stack.Add(record);
+                record.ViewComponent.transform.SetAsLastSibling();
+
+                if (layer == UILayer.Popup)
+                    RefreshPopupBackdrop();
+
+                var showToken = record.ViewCts != null ? record.ViewCts.Token : ct;
+                if (ct.CanBeCanceled && record.ViewCts != null)
+                {
+                    linkedShowCts = CancellationTokenSource.CreateLinkedTokenSource(ct, record.ViewCts.Token);
+                    showToken = linkedShowCts.Token;
+                }
+
+                await record.View.ShowAsync(model, showToken);
             }
-
-            stack.Remove(record);
-            stack.Add(record);
-            record.ViewComponent.transform.SetAsLastSibling();
-
-            if (layer == UILayer.Popup)
-                RefreshPopupBackdrop();
-
-            await record.View.ShowAsync(model, ct);
+            catch (OperationCanceledException) when (record.LifecycleVersion != version)
+            {
+                // Superseded by a CloseAsync or newer OpenAsync while opening.
+            }
+            finally
+            {
+                linkedShowCts?.Dispose();
+                if (record.LifecycleVersion == version)
+                    record.IsOpening = false;
+            }
         }
 
         private async UniTask HideRecordInternalAsync(ViewInstanceRecord record, bool removeFromStack, CancellationToken ct)
         {
             if (record == null || record.View == null) return;
 
-            var stack = _layerStacks[record.View.Layer];
-            if (removeFromStack) stack.Remove(record);
-
-            if (record.View.IsVisible)
-                await record.View.HideAsync(ct);
-
-            CleanupViewLifecycle(record);
-
-            if (record.View.ClosePolicy == ViewClosePolicy.DestroyAndRelease)
+            // Deduplicate concurrent closes on the same view: await the in-flight HideAsync instead of restarting it.
+            if (record.IsHiding)
             {
-                _cachedViews.Remove(record.ViewType);
-                record.Presenter?.Dispose();
-                record.Presenter = null;
+                if (removeFromStack) record.RemoveFromStackOnHideComplete = true;
+                var waiter = new UniTaskCompletionSource();
+                record.HideWaiters ??= new List<UniTaskCompletionSource>(2);
+                record.HideWaiters.Add(waiter);
+                await waiter.Task.AttachExternalCancellation(ct);
+                return;
+            }
 
-                if (record.ViewComponent != null)
+            var stack = _layerStacks[record.View.Layer];
+            int version = ++record.LifecycleVersion;
+            record.IsHiding = true;
+            record.IsOpening = false;
+            record.RemoveFromStackOnHideComplete = removeFromStack;
+
+            // Cancel any in-flight ShowAsync / Presenter async tasks immediately while keeping record on stack
+            // until HideAsync finishes, so PopupQueue never overlaps a new ShowAsync with an active HideAsync!
+            if (record.ViewCts != null)
+            {
+                record.ViewCts.Cancel();
+                record.ViewCts.Dispose();
+                record.ViewCts = null;
+            }
+
+            try
+            {
+                if (record.View.IsVisible)
+                    await record.View.HideAsync(ct);
+
+                // If a newer OpenAsync superseded this HideAsync mid-animation, never clobber its Presenter/stack/GO!
+                if (record.LifecycleVersion != version)
+                    return;
+
+                if (record.RemoveFromStackOnHideComplete)
+                    stack.Remove(record);
+
+                CleanupViewLifecycle(record);
+
+                if (record.View.ClosePolicy == ViewClosePolicy.DestroyAndRelease)
                 {
-                    if (record.LoadedFromAssets) _assets.ReleaseInstance(record.ViewComponent.gameObject);
-                    else UnityEngine.Object.Destroy(record.ViewComponent.gameObject);
+                    _cachedViews.Remove(record.ViewType);
+                    record.Presenter?.Dispose();
+                    record.Presenter = null;
+
+                    if (record.ViewComponent != null)
+                    {
+                        if (record.LoadedFromAssets) _assets.ReleaseInstance(record.ViewComponent.gameObject);
+                        else DestroyUnityObject(record.ViewComponent.gameObject);
+                    }
                 }
             }
+            catch (OperationCanceledException) when (record.LifecycleVersion != version)
+            {
+                // Superseded by a newer OpenAsync while hiding.
+            }
+            finally
+            {
+                if (record.LifecycleVersion == version)
+                {
+                    if (record.RemoveFromStackOnHideComplete)
+                        stack.Remove(record);
+                    record.IsHiding = false;
+                    record.RemoveFromStackOnHideComplete = false;
+                }
+                CompleteHideWaiters(record);
+            }
+        }
+
+        private static void CompleteHideWaiters(ViewInstanceRecord record)
+        {
+            if (record.HideWaiters == null || record.HideWaiters.Count == 0) return;
+            var waiters = record.HideWaiters;
+            record.HideWaiters = null;
+            for (int i = 0; i < waiters.Count; i++)
+                waiters[i].TrySetResult();
         }
 
         private async UniTask CloseLayerAsync(UILayer layer, CancellationToken ct)
         {
             var stack = _layerStacks[layer];
-            for (int i = stack.Count - 1; i >= 0; i--)
-                await HideRecordInternalAsync(stack[i], removeFromStack: false, ct);
+            if (stack.Count == 0) return;
+            var snapshot = new List<ViewInstanceRecord>(stack);
+            for (int i = snapshot.Count - 1; i >= 0; i--)
+                await HideRecordInternalAsync(snapshot[i], removeFromStack: true, ct);
             stack.Clear();
         }
 
@@ -459,7 +563,7 @@ namespace GameCore.UI
             for (int i = popups.Count - 1; i >= 0; i--)
             {
                 var rec = popups[i];
-                if (rec?.View != null && rec.ViewComponent != null && rec.View.UseBackdrop)
+                if (rec?.View != null && rec.ViewComponent != null && rec.View.UseBackdrop && (rec.View.IsVisible || rec.IsOpening))
                 {
                     topBackdropRecord = rec;
                     break;
@@ -509,17 +613,46 @@ namespace GameCore.UI
 
         private void HandleBackdropClicked()
         {
+            PruneStalePopupRecords();
             var popups = _layerStacks[UILayer.Popup];
             if (popups.Count == 0) return;
 
             var top = popups[popups.Count - 1];
-            if (top?.View != null && top.View.CloseOnBackdropClick)
+            if (top?.View != null && !top.IsHiding && top.View.CloseOnBackdropClick)
                 GoBackAsync().Forget();
+        }
+
+        private void PruneStalePopupRecords()
+        {
+            if (!_layerStacks.TryGetValue(UILayer.Popup, out var popups) || popups.Count == 0)
+                return;
+
+            for (int i = popups.Count - 1; i >= 0; i--)
+            {
+                var rec = popups[i];
+                bool alive = rec != null && rec.View != null && rec.ViewComponent != null;
+                if (!alive || (!rec.IsOpening && !rec.IsHiding && !rec.View.IsVisible))
+                    popups.RemoveAt(i);
+            }
+        }
+
+        private bool IsPopupLayerBusy()
+        {
+            PruneStalePopupRecords();
+            if (_layerStacks[UILayer.Popup].Count > 0)
+                return true;
+
+            foreach (var rec in _cachedViews.Values)
+            {
+                if (rec.View != null && rec.View.Layer == UILayer.Popup && (rec.IsOpening || rec.IsHiding))
+                    return true;
+            }
+            return false;
         }
 
         private void TryPumpPopupQueue()
         {
-            if (!_isProcessingQueue && _popupQueue.Count > 0 && _layerStacks[UILayer.Popup].Count == 0)
+            if (!_isProcessingQueue && _popupQueue.Count > 0 && !IsPopupLayerBusy())
                 ProcessQueueAsync(CancellationToken.None).Forget();
         }
 
@@ -540,6 +673,8 @@ namespace GameCore.UI
             finally
             {
                 _isProcessingQueue = false;
+                // Re-pump immediately if the opened popup closed during ShowAsync, failed to load, or was cancelled.
+                TryPumpPopupQueue();
             }
         }
 
