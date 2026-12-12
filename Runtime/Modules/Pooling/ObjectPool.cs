@@ -16,6 +16,8 @@ namespace GameCore.Pooling
         private readonly Stack<T> _inactive;
         private readonly LinkedList<T> _activeOrder = new();
         private readonly Dictionary<T, LinkedListNode<T>> _activeNodes;
+        // Detached list nodes are kept and reused, so renting on a warm pool allocates nothing (AddLast(item) would allocate a node each time).
+        private readonly Stack<LinkedListNode<T>> _freeNodes;
         private readonly Func<T> _factory;
         private readonly Action<T> _onDestroy;
         private readonly Action<T> _onForceRecycle;
@@ -52,6 +54,7 @@ namespace GameCore.Pooling
             _limitMode = limitMode;
             _inactive = new Stack<T>(initialCapacity);
             _activeNodes = new Dictionary<T, LinkedListNode<T>>(initialCapacity);
+            _freeNodes = new Stack<LinkedListNode<T>>(initialCapacity);
         }
 
         public void Prewarm(int count)
@@ -86,8 +89,10 @@ namespace GameCore.Pooling
 
                     if (_limitMode == PoolLimitMode.RecycleOldest && _activeOrder.First != null)
                     {
-                        var oldest = _activeOrder.First.Value;
+                        var oldestNode = _activeOrder.First;
+                        var oldest = oldestNode.Value;
                         _activeOrder.RemoveFirst();
+                        ReleaseNode(oldestNode);
                         _activeNodes.Remove(oldest);
                         if (oldest is IPoolable oldPoolable) oldPoolable.OnDespawned();
                         _onForceRecycle?.Invoke(oldest);
@@ -100,7 +105,17 @@ namespace GameCore.Pooling
 
             if (item == null) return null;
 
-            var node = _activeOrder.AddLast(item);
+            LinkedListNode<T> node;
+            if (_freeNodes.Count > 0)
+            {
+                node = _freeNodes.Pop();
+                node.Value = item;
+                _activeOrder.AddLast(node);
+            }
+            else
+            {
+                node = _activeOrder.AddLast(item);
+            }
             _activeNodes[item] = node;
 
             if (item is IPoolable poolable)
@@ -116,6 +131,7 @@ namespace GameCore.Pooling
 
             _activeNodes.Remove(item);
             _activeOrder.Remove(node);
+            ReleaseNode(node);
 
             if (item is IPoolable poolable)
                 poolable.OnDespawned();
@@ -127,6 +143,12 @@ namespace GameCore.Pooling
             }
 
             _inactive.Push(item);
+        }
+
+        private void ReleaseNode(LinkedListNode<T> node)
+        {
+            node.Value = null; // do not keep the item alive through a parked node
+            _freeNodes.Push(node);
         }
 
         public void CopyActiveTo(List<T> target)
@@ -160,6 +182,7 @@ namespace GameCore.Pooling
 
             _activeOrder.Clear();
             _activeNodes.Clear();
+            _freeNodes.Clear();
         }
     }
 }

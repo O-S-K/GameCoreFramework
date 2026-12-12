@@ -18,6 +18,16 @@ The version was reset from `1.0.0` to `0.9.0`: the API is still settling and has
 - PlayMode test assembly (`Tests/PlayMode`) covering `PrefabPoolService` and async `StorageService`; new EditMode tests for encryption and the `Core` cache.
 - GitHub Actions workflow running EditMode + PlayMode with and without Addressables.
 - `Docs~/IL2CPP.md` and `Docs~/link.xml.sample`.
+- **DI source generator** (`Runtime/Core/SourceGenerators/GameCore.SourceGenerators.dll`, source in `Tools~/SourceGenerators`).
+  For every type passed to `Register<T>()`, `Register<TContract, TImpl>()`, `Create<T>()` or `BindPresenter<TView, TPresenter>()` it emits
+  a `new T(...)` factory registered in `GeneratedFactories`. `ServiceContainer` uses it instead of `ConstructorInfo.Invoke`, so those
+  constructors survive IL2CPP stripping and no reflection runs at boot. Types the generated code cannot name (private nested classes)
+  keep using reflection.
+- Samples: "Quick Start (10 minutes)" and "Shader - Instanced Lit (URP)" (`GameCore/InstancedLit URP`).
+- `SaveKeyBuildCheck`: release builds log a warning for every scene/prefab that stores a save passphrase in a `GameCoreRoot` Inspector field.
+- `Tools~/sync-samples.py` keeps `Samples~/Demo_*` identical to the GameCoreDemos project (`--check` for CI).
+- Allocation guard tests (`Is.Not.AllocatingGCMemory`) for `EventBus.Publish`, `SwapBackList`, `ServiceContainer.Resolve`, `Core.Get` and `ObjectPool`;
+  PlayMode tests for `AudioService`.
 
 ### Changed
 - **Addressables is now optional.** It was removed from `package.json` dependencies; `GameCore.Modules` enables
@@ -42,6 +52,7 @@ The version was reset from `1.0.0` to `0.9.0`: the API is still settling and has
   per rule, and adds `--include-packages` / `--instancing-on-srp`. Lookups found only in helper methods are reported as WARN.
 
 ### Fixed
+- `ObjectPool<T>.Rent()` allocated a `LinkedListNode` on every call (so did every `PrefabPoolService` spawn). Nodes are now reused.
 - `.gitignore` ignored every folder named `Build/`, which silently excluded `Editor/Build` from the repository.
   Unity project folders are now anchored to the repo root.
 - `Tools~/perf-audit.py` reported `PASS | Score=100` without scanning anything when the project lived under a folder named

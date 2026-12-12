@@ -1,5 +1,20 @@
 # IL2CPP & Managed Code Stripping
 
+## Source generator (default protection)
+
+The package ships a Roslyn source generator. For every type that reaches the container through a generic call
+(`container.Register<T>()`, `Register<TContract, TImpl>()`, `Create<T>()`, `Core.Create<T>()`, `BindPresenter<TView, TPresenter>()`)
+it generates a factory that calls the constructor directly. IL2CPP then sees the constructor being used, so Managed Code Stripping
+keeps it, and the container does not reflect at boot.
+
+You still need `[Preserve]` or `link.xml` (below) for the cases the generator cannot cover:
+
+- private or protected nested classes (generated code cannot name them);
+- types registered through a non-generic or indirect call the generator cannot see;
+- projects on a Unity version that does not load Roslyn source generators.
+
+`GeneratedFactories.IsRegistered(typeof(MyService))` tells you at runtime whether a type got a generated factory.
+
 `ServiceContainer` has two kinds of registration:
 
 | API | Reflection | Stripping-safe |

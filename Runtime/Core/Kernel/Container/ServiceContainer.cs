@@ -441,10 +441,20 @@ namespace GameCore.Kernel
 
         private static readonly Dictionary<Type, Func<IServiceScope, object>> k_AutoWireCache = new(32);
 
+        /// <summary>Same lookup the reflection auto-wire path uses for a constructor parameter; exposed for generated factories.</summary>
+        internal bool TryResolveForInjection(Type type, out object instance) => TryResolveInternal(type, out instance);
+
         private static Func<IServiceScope, object> BuildAutoWireFactory(Type implType)
         {
             if (k_AutoWireCache.TryGetValue(implType, out var cached))
                 return cached;
+
+            // Prefer the factory emitted at compile time by the GameCore source generator: no reflection, IL2CPP-stripping safe.
+            if (GeneratedFactories.TryGet(implType, out var generated))
+            {
+                k_AutoWireCache[implType] = generated;
+                return generated;
+            }
 
             var ctors = implType.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
             if (ctors.Length == 0)

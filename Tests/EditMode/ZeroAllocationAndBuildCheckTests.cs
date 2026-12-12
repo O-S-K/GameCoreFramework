@@ -4,19 +4,20 @@ using GameCore.Editor.Storage;
 using GameCore.Kernel;
 using GameCore.Pooling;
 using NUnit.Framework;
+using UnityEngine.TestTools.Constraints;
+using Is = UnityEngine.TestTools.Constraints.Is;
 
 namespace GameCore.Tests
 {
     /// <summary>
-    /// Guards the framework's "zero GC on the hot path" promises with numbers instead of comments.
-    /// Each case runs many iterations and fails if the average cost reaches a couple of bytes per call:
-    /// far below the smallest possible managed allocation (a boxed value or delegate is 24+ bytes), yet
-    /// tolerant of the runtime handing out memory in whole allocation-buffer chunks.
+    /// Guards the framework's "zero GC on the hot path" promises with a measurement instead of a comment.
+    /// Uses Unity Test Framework's <c>Is.Not.AllocatingGCMemory()</c>, which counts real GC.Alloc samples on the calling
+    /// thread: a single boxed value or delegate inside the measured loop fails the test. (GC.GetAllocatedBytesForCurrentThread
+    /// always reports 0 on Unity's Mono, so it cannot be used for this.)
     /// </summary>
     public sealed class ZeroAllocationAndBuildCheckTests
     {
-        private const int Iterations = 20000;
-        private const long MaxBytesTotal = 32 * 1024; // < 2 bytes per iteration
+        private const int Iterations = 2000;
 
         private struct DamageEvent : IEvent
         {
@@ -31,36 +32,20 @@ namespace GameCore.Tests
         private interface IGreeter { int Calls { get; set; } }
         private sealed class Greeter : IGreeter { public int Calls { get; set; } }
 
-        private static long Measure(Action warmUp, Action body)
+        /// <summary>Runs the body once to warm caches and JIT, then asserts that running it again allocates nothing.</summary>
+        private static void AssertNoGarbage(TestDelegate body, string what)
         {
-            warmUp();
-            GC.Collect();
-            long before = GC.GetAllocatedBytesForCurrentThread();
             body();
-            return GC.GetAllocatedBytesForCurrentThread() - before;
-        }
-
-        private static void AssertNoGarbage(long bytes, string what)
-        {
-            Assert.LessOrEqual(bytes, MaxBytesTotal,
-                $"{what} allocated {bytes} bytes over {Iterations} iterations ({bytes / (double)Iterations:F2} bytes/call); expected none.");
+            Assert.That(body, Is.Not.AllocatingGCMemory(), what + " allocated managed memory on a warm path.");
         }
 
         [Test]
         public void Measurement_DetectsRealAllocations()
         {
-            // Sanity check for the guard itself: if the runtime's allocation counter did not work, every test below would pass vacuously.
+            // Sanity check for the guard itself: if the counter did not work, every test below would pass vacuously.
             object sink = null;
-            void Run()
-            {
-                for (int i = 0; i < Iterations; i++)
-                    sink = new Enemy();
-            }
-
-            long bytes = Measure(Run, Run);
-
+            Assert.That(() => { sink = new Enemy(); }, Is.AllocatingGCMemory());
             Assert.IsNotNull(sink);
-            Assert.Greater(bytes, MaxBytesTotal, "Allocating 20000 objects must be visible to the allocation counter.");
         }
 
         [Test]
@@ -78,10 +63,9 @@ namespace GameCore.Tests
                     bus.Publish(new DamageEvent { Amount = 1 });
             }
 
-            long bytes = Measure(Run, Run);
+            AssertNoGarbage(Run, "EventBus.Publish");
 
             Assert.AreEqual(Iterations * 2 * 3, total);
-            AssertNoGarbage(bytes, "EventBus.Publish");
         }
 
         [Test]
@@ -100,7 +84,7 @@ namespace GameCore.Tests
                 }
             }
 
-            AssertNoGarbage(Measure(Run, Run), "SwapBackList Add/Remove");
+            AssertNoGarbage(Run, "SwapBackList Add/Remove");
         }
 
         [Test]
@@ -115,7 +99,7 @@ namespace GameCore.Tests
                     container.Resolve<IGreeter>().Calls++;
             }
 
-            AssertNoGarbage(Measure(Run, Run), "ServiceContainer.Resolve<T>");
+            AssertNoGarbage(Run, "ServiceContainer.Resolve<T>");
         }
 
         [Test]
@@ -132,7 +116,7 @@ namespace GameCore.Tests
                         Core.Get<IGreeter>().Calls++;
                 }
 
-                AssertNoGarbage(Measure(Run, Run), "Core.Get<T>");
+                AssertNoGarbage(Run, "Core.Get<T>");
             }
             finally
             {
@@ -154,7 +138,7 @@ namespace GameCore.Tests
                 }
             }
 
-            AssertNoGarbage(Measure(Run, Run), "ObjectPool Rent/Return");
+            AssertNoGarbage(Run, "ObjectPool Rent/Return");
         }
 
         [TestCase("  _encryptionKey: my-secret", true)]
