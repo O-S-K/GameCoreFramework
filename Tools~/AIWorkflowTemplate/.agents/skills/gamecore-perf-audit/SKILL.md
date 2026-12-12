@@ -21,6 +21,7 @@ Run read-only scanners to gather objective baseline findings across the reposito
    python tools/perf-audit.py --root .
    ```
    Detects `MAT001` (GPU Instancing OFF), `UI001` (UI `Outline` 5x vertex bloat), `UI002` (`sizeDelta` in per-frame loops), `UI003` (large UI prefab missing Sub-Canvas), `CPU001` (stray `MonoBehaviour.Update`), `CPU002` (hot-path `GetComponent`/`Find`/`Camera.main`), `CPU003` (LINQ in Tick), `CPU004` (`AutoSave.MarkDirty` lambda), `POOL001` (`MaxSize < PrewarmCount`), `POOL002` (`new GameObject` in `OnDestroy`).
+   Lookups found directly in `Tick`/`Update` are CRITICAL; the same lookups inside a helper method reached from a tick are WARN (confirm the helper really runs every frame). `MAT001` is skipped on URP/HDRP. A result of `EMPTY` means nothing was scanned, not that the project is clean. Add `--include-packages` to scan embedded packages too.
 2. **Unity Editor Read-Only Audit** (via Unity MCP `execute_code` — **DO NOT** call `AutoFixSafeIssues` yet!):
    ```csharp
    var report = GameCore.Editor.Performance.ProjectPerformanceAuditor.RunAudit("Assets");
@@ -69,7 +70,7 @@ Apply **only the items approved by the user**, choosing from these proven GameCo
 
 ### A. Rendering & GPU Instancing
 - Enable `enableInstancing = true` on non-UI/particle materials (or via `ProjectPerformanceAuditor.AutoFixSafeIssues()`).
-- **Built-in RP + `MaterialPropertyBlock`:** switch entity materials from `Standard` to **`GameCore/InstancedLit`** (`Runtime/Shaders/GameCoreInstancedLit.shader`) so per-instance `_Color`/`_EmissionColor` tints batch into 1–2 GPU-Instanced Draw Calls.
+- **Built-in RP + `MaterialPropertyBlock`:** switch entity materials from `Standard` to **`GameCore/InstancedLit`** (import the package sample "Shader - Instanced Lit (Built-in Render Pipeline)", `Samples~/Shader_InstancedLit`) so per-instance `_Color`/`_EmissionColor` tints batch into 1–2 GPU-Instanced Draw Calls.
 - Disable `ShadowCastingMode` and unused `Collider`/`Rigidbody` on high-count pooled prefabs (`MaxSize >= 50`).
 
 ### B. UI & Canvas Rebuild Elimination

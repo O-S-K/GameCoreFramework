@@ -8,6 +8,7 @@ description: How to load, cache, preload, download remote dependencies, and auto
 ## Setup
 ```csharp
 container.Install(new AssetsModuleInstaller(useAddressables: true)); // false = Resources fallback
+// Addressables is optional: without com.unity.addressables installed, useAddressables: true logs an error and falls back to Resources.
 ```
 
 ## Key Features

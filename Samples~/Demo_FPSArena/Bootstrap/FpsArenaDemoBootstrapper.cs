@@ -54,7 +54,7 @@ namespace GameCore.Demo.FPSArena
                     .Install(new PoolingModuleInstaller(_poolCatalog))
                     .Install(new StorageModuleInstaller(encryptionPassphrase: "fps-demo-key"))
                     .Install(new SceneModuleInstaller(useAddressables: false))
-                    .Install(new UIModuleInstaller(effectiveUiCatalog, UIRootConfig.LandscapeOverlay, new InstantUITransition()))
+                    .Install(new UIModuleInstaller(effectiveUiCatalog, UIRootConfig.LandscapeOverlay, GameCoreRoot.ResolveTransition(new InstantUITransition())))
                     .Install(new AudioModuleInstaller(effectiveAudio, initialPoolSize: 16));
             }
 

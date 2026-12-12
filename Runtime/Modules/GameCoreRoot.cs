@@ -32,6 +32,8 @@ namespace GameCore
         [SerializeField] private bool _encryptSaves = false;
         [SerializeField] private bool _compressSaves = true;
         [SerializeField] private bool _keepBackup = true;
+        [Tooltip("Convenience for prototypes only: this passphrase is stored in plain text inside the scene file. " +
+                 "For shipped builds leave it empty and register an ISaveKeyProvider (or set GameCoreRoot.RuntimeSaveKeyProvider).")]
         [SerializeField] private string _encryptionKey = "";
 
         [Header("3. Audio")]

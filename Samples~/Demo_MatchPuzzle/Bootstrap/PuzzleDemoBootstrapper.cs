@@ -1,16 +1,24 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using GameCore.Abstractions;
 using GameCore.Assets;
 using GameCore.Audio;
+using GameCore.Data;
 using GameCore.Kernel;
+using GameCore.Performance;
 using GameCore.Pooling;
 using GameCore.Scene;
+#if GAMECORE_SECURITY
+using GameCore.Security;
+#endif
 using GameCore.Storage;
 using GameCore.UI;
 using UnityEngine;
+using UnityEngine.AddressableAssets;
 using UnityEngine.EventSystems;
+using UnityEngine.ResourceManagement.AsyncOperations;
 
 namespace GameCore.Demo.MatchPuzzle
 {
@@ -37,6 +45,14 @@ namespace GameCore.Demo.MatchPuzzle
         private AudioLibrarySO _runtimeAudioLib;
         private GameObject _resolvedBurstVfxPrefab;
         private GameObject _resolvedFloatingBannerPrefab;
+#if GAMECORE_SECURITY
+        private Action<SecurityViolationInfo> _securityHandler;
+#else
+        // GameCore.Security (com.gamecore.security) is optional: without it the demo uses a fixed local save key and skips integrity checks.
+        private const string FallbackSaveKey = "GameCore.Demo.MatchPuzzle.LocalSaveKey";
+#endif
+
+        public static BootReport LastBootReport { get; private set; }
 
         protected override void ConfigureRoot(ServiceContainer container)
         {
@@ -77,15 +93,25 @@ namespace GameCore.Demo.MatchPuzzle
                 container
                     .Install(new AssetsModuleInstaller(useAddressables: false))
                     .Install(new PoolingModuleInstaller(_poolCatalog))
-                    .Install(new StorageModuleInstaller(encryptionPassphrase: "puzzle-demo-key"))
+#if GAMECORE_SECURITY
+                    .Install(new StorageModuleInstaller(encryptionPassphrase: GameCoreSecurityConfigSO.ResolveActiveBundleKey()))
+#else
+                    .Install(new StorageModuleInstaller(encryptionPassphrase: FallbackSaveKey))
+#endif
                     .Install(new SceneModuleInstaller(useAddressables: false))
-                    .Install(new UIModuleInstaller(uiCatalog, UIRootConfig.PortraitOverlay, new CanvasGroupFadeTransition(0.12f)))
-                    .Install(new AudioModuleInstaller(audioLib));
+                    .Install(new UIModuleInstaller(uiCatalog, UIRootConfig.PortraitOverlay, GameCoreRoot.ResolveTransition(new CanvasGroupFadeTransition(0.12f))))
+                    .Install(new AudioModuleInstaller(audioLib))
+                    .Install(new PerformanceModuleInstaller())
+                    .Install(new DataModuleInstaller());
             }
 
             // 1-line auto-wired registration!
             container.RegisterInstance(new PuzzleVfxPrefabs(_resolvedBurstVfxPrefab, _resolvedFloatingBannerPrefab));
-            container.Register<IConfigRepository<int, PuzzleLevelConfig>, PuzzleLevelRepository>();
+            container.RegisterSingleton<IConfigRepository<int, PuzzleLevelConfig>>(c =>
+            {
+                c.TryResolve<IDataTableService>(out var dataSvc);
+                return new PuzzleLevelRepository(dataSvc);
+            });
             container.Register<PuzzleBoardEngine>();
             container.Register<PuzzleSessionState>();
             container.Register<IStateMachine, AsyncStateMachine>();
@@ -126,15 +152,60 @@ namespace GameCore.Demo.MatchPuzzle
             Core.UI.BindPresenter<PuzzleSettingsPopupView, PuzzleSettingsPopupPresenter>();
             Core.UI.BindPresenter<PuzzleMilestonePopupView, PuzzleMilestonePopupPresenter>();
 
-            // Load encrypted + GZip compressed progress (with automatic V1 -> V2 migration!)
-            state.SaveData = await Core.Storage.LoadAsync(
-                PuzzleGameController.ProgressSaveKey,
-                new PuzzleProgressSaveData(),
-                StorageOptions.Secure(PuzzleGameController.ProgressSubFolder, compress: true),
-                ct);
-            state.SyncInventoryFromSave();
+            // Structured Cold-Start Boot Pipeline (Critical Save/Art + Optional Timeout-Protected External Hooks)
+            var bootPipeline = new AsyncBootPipeline(Core.Events, Core.Log);
+            bootPipeline
+                .AddStep("LoadEncryptedSave", async (_, token) =>
+                {
+                    state.SaveData = await Core.Storage.LoadAsync(
+                        PuzzleGameController.ProgressSaveKey,
+                        new PuzzleProgressSaveData(),
+                        StorageOptions.Secure(PuzzleGameController.ProgressSubFolder, compress: true),
+                        token);
+                    state.SyncInventoryFromSave();
+                }, weight: 2f, maxRetries: 1, timeoutSeconds: 5f, isOptional: false)
+                .AddParallel("ParallelStartupChecks",
+#if GAMECORE_SECURITY
+                    new DelegateBootStep("SecurityIntegrity", (_, token) =>
+                    {
+                        _securityHandler = info =>
+                        {
+                            state.SecurityTamperDetected = true;
+                            Core.Log.Warn($"Security violation detected in MatchPuzzle: {info.Type} - {info.Detail}", "Security");
+                        };
+                        SecurityEvents.OnViolationDetected += _securityHandler;
+                        AppIntegrityGuard.VerifyPackageOnBoot(ct: token);
+                        return UniTask.CompletedTask;
+                    }, weight: 1f, timeoutSeconds: 2f, isOptional: true),
+#endif
+                    new DelegateBootStep("ExternalSdkHookSlot", (_, __) =>
+                    {
+                        // Plug your own Studio SDK init here with timeoutSeconds + isOptional: true
+                        // so slow/offline networks never hang the Splash screen.
+                        return UniTask.CompletedTask;
+                    }, weight: 1f, timeoutSeconds: 3f, isOptional: true),
+                    new DelegateBootStep("LoadArtSprites", async (_, token) =>
+                    {
+                        await EnsureArtSpritesLoadedAsync(token);
+                    }, weight: 2f, timeoutSeconds: 10f, isOptional: false));
+
+            LastBootReport = await bootPipeline.RunWithReportAsync(ct: ct);
+            Core.Log.Info(LastBootReport.ToSummaryString(), "Boot");
+
+            if (Core.TryGet<IPerformanceService>(out var perf))
+            {
+                Core.Log.Info(
+                    $"Performance initialized: ActiveTier={perf.ActiveTier} (Detected={perf.DetectedTier}) | TargetFPS={perf.TargetFrameRate} | RenderScale={perf.RenderScale:0.00}x",
+                    "Performance");
+            }
 
             // Start chill BGM crossfade
+            // Unlock FPS for high-refresh Combo FX & Auto-Play stress benchmarking
+            if (Core.TryGet<IPerformanceService>(out var perfSvc))
+                perfSvc.SetAdaptiveGuardEnabled(false);
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+
             Core.Audio.PlayMusic("bgm_puzzle_chill", crossFadeSeconds: 0.6f, volume: 0.45f);
 
             // Open main board view & start highest unlocked Saga level
@@ -145,8 +216,49 @@ namespace GameCore.Demo.MatchPuzzle
             await controller.StartLevelAsync(state.SaveData.HighestUnlockedLevel, ct);
         }
 
+        private async UniTask EnsureArtSpritesLoadedAsync(CancellationToken ct)
+        {
+            if (_gemSprites != null && _gemSprites.Length >= 6 && _gemSprites[0] != null)
+                return;
+
+            _gemSprites = new Sprite[6];
+            for (int i = 0; i < 6; i++)
+                _gemSprites[i] = await LoadSpriteAddressableSafeAsync($"spr_gem_{i}", ct);
+
+            if (_iceSprite == null)
+                _iceSprite = await LoadSpriteAddressableSafeAsync("spr_ice_blocker", ct);
+            if (_panelSprite == null)
+                _panelSprite = await LoadSpriteAddressableSafeAsync("spr_ui_panel_rounded", ct);
+        }
+
+        private static async UniTask<Sprite> LoadSpriteAddressableSafeAsync(string key, CancellationToken ct)
+        {
+            try
+            {
+                var op = Addressables.LoadAssetAsync<Sprite>(key);
+                while (!op.IsDone)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    await UniTask.Yield(PlayerLoopTiming.Update, ct);
+                }
+                return op.Status == AsyncOperationStatus.Succeeded ? op.Result : null;
+            }
+            catch (Exception ex)
+            {
+                Core.Log.Warn($"Addressables sprite '{key}' load skipped: {ex.Message}", "Assets");
+                return null;
+            }
+        }
+
         protected override void OnDestroy()
         {
+#if GAMECORE_SECURITY
+            if (_securityHandler != null)
+            {
+                SecurityEvents.OnViolationDetected -= _securityHandler;
+                _securityHandler = null;
+            }
+#endif
             base.OnDestroy();
             for (int i = 0; i < _runtimeTemplates.Count; i++)
             {

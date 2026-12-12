@@ -54,7 +54,8 @@ namespace GameCore.Pooling
 
         /// <summary>
         /// Applies a per-instance tint via cached MaterialPropertyBlock (0 GC, skips redundant SetPropertyBlock calls).
-        /// Works with GPU Instancing when using GameCore/InstancedLit or any shader declaring _Color/_BaseColor as instanced.
+        /// Works with GPU Instancing when the shader declares _Color/_BaseColor as an instanced property
+        /// (e.g. GameCore/InstancedLit from the "Shader - Instanced Lit" package sample, Built-in RP only).
         /// </summary>
         public void SetTint(Color color)
         {

@@ -39,11 +39,13 @@ namespace GameCore.Demo.SurvivorIO
             }
 
             _spawnTimer -= dt;
-            float spawnInterval = Mathf.Max(0.22f, 0.90f - _state.Wave.Value * 0.07f);
+            int mult = Mathf.Max(1, HordeMultiplier);
+            float baseInterval = Mathf.Max(0.20f, 0.85f - _state.Wave.Value * 0.07f);
+            float spawnInterval = mult > 1 ? Mathf.Max(0.16f, baseInterval * 0.45f) : baseInterval;
             if (_spawnTimer <= 0f)
             {
                 _spawnTimer = spawnInterval;
-                int batch = Mathf.Min(4, 1 + _state.Wave.Value / 2);
+                int batch = Mathf.Min(4, 1 + _state.Wave.Value / 2) * mult;
                 for (int i = 0; i < batch; i++)
                 {
                     EnemyArchetype arch = RollArchetypeForWave(_state.Wave.Value);
@@ -84,14 +86,16 @@ namespace GameCore.Demo.SurvivorIO
             Vector3 spawnPos = SampleSafeSpawnPosition();
             bool isBoss = archetype == EnemyArchetype.Boss;
             string group = isBoss ? GroupBosses : GroupEnemies;
-            int maxSize = isBoss ? 4 : 125;
+            int mult = Mathf.Max(1, HordeMultiplier);
+            int maxSize = isBoss ? 4 : (125 * mult);
             PoolLimitMode mode = isBoss ? PoolLimitMode.Expand : PoolLimitMode.RecycleOldest;
 
             var enemy = _pool.Spawn(_enemyPrefab, spawnPos, Quaternion.identity, null, group, maxSize, mode);
             if (enemy == null) return;
 
             int wave = _state.Wave.Value;
-            float hpScale = 1f + (wave - 1) * 0.28f;
+            // Scale enemy HP alongside 10x damage so hundreds of monsters stay alive simultaneously on screen for real stress testing!
+            float hpScale = (1f + (wave - 1) * 0.28f) * (mult > 1 ? mult * 1.4f : 1f);
 
             enemy.Archetype = archetype;
             enemy.IsBoss = isBoss;
@@ -151,10 +155,9 @@ namespace GameCore.Demo.SurvivorIO
             }
 
             enemy.Hp = enemy.MaxHp;
+            enemy.CachedPos = spawnPos;
             enemy.SetTint(enemy.BaseColor);
-
-            if (!_enemies.Contains(enemy))
-                _enemies.Add(enemy);
+            _enemies.Add(enemy);
         }
 
         private Vector3 SampleSafeSpawnPosition()
@@ -243,7 +246,7 @@ namespace GameCore.Demo.SurvivorIO
             for (int i = _enemies.Count - 1; i >= 0; i--)
             {
                 var e = _enemies[i];
-                if (e == null || !e.gameObject.activeInHierarchy || e.Hp <= 0)
+                if (e == null || !e.IsActiveInSim || e.Hp <= 0)
                 {
                     _enemies.RemoveAt(i);
                     continue;
@@ -257,40 +260,42 @@ namespace GameCore.Demo.SurvivorIO
                         e.SetTint(e.BaseColor);
                 }
 
-                Vector3 pos = e.transform.position;
-                Vector3 toPlayer = playerPos - pos;
-                toPlayer.y = 0f;
-                float sqrDist = toPlayer.sqrMagnitude;
+                Vector3 pos = e.CachedPos;
+                float toPx = playerPos.x - pos.x;
+                float toPz = playerPos.z - pos.z;
+                float sqrDist = toPx * toPx + toPz * toPz;
                 float dist = Mathf.Sqrt(sqrDist);
-                Vector3 dirToPlayer = dist > 0.001f ? (toPlayer / dist) : Vector3.forward;
+                Vector3 dirToPlayer = dist > 0.001f ? new Vector3(toPx / dist, 0f, toPz / dist) : Vector3.forward;
 
-                // Soft Spatial Separation using SpatialHashGrid2D (max 10 neighbors -> O(N), zero overlap!)
+                // Soft Spatial Separation using SpatialHashGrid2D + CachedPos (0 C++ Transform reads in inner loop!)
                 Vector3 sepForce = Vector3.zero;
                 if (!e.IsBoss)
                 {
-                    SpatialHashGrid2D.PosToCell(pos, out int cx, out int cz);
-                    int checkedCount = 0;
-                    for (int dz = -1; dz <= 1 && checkedCount < 10; dz++)
+                    _grid.PosToCell(pos, out int cx, out int cz);
+                    int visited = 0;
+                    for (int dz = -1; dz <= 1 && visited < 12; dz++)
                     {
-                        for (int dx = -1; dx <= 1 && checkedCount < 10; dx++)
+                        for (int dx = -1; dx <= 1 && visited < 12; dx++)
                         {
                             int nIdx = _grid.GetCellHead(cx + dx, cz + dz);
-                            while (nIdx >= 0 && checkedCount < 10)
+                            while (nIdx >= 0 && visited < 12)
                             {
+                                visited++;
                                 if (nIdx != i && nIdx < _enemies.Count)
                                 {
                                     var other = _enemies[nIdx];
                                     if (other != null && other.Hp > 0)
                                     {
-                                        Vector3 away = pos - other.transform.position;
-                                        away.y = 0f;
+                                        float ax = pos.x - other.CachedPos.x;
+                                        float az = pos.z - other.CachedPos.z;
                                         float minR = e.ContactRadius + other.ContactRadius;
-                                        float dSqr = away.sqrMagnitude;
+                                        float dSqr = ax * ax + az * az;
                                         if (dSqr < minR * minR && dSqr > 0.0001f)
                                         {
                                             float d = Mathf.Sqrt(dSqr);
-                                            sepForce += (away / d) * ((minR - d) * 5.2f);
-                                            checkedCount++;
+                                            float push = (minR - d) * 5.2f / d;
+                                            sepForce.x += ax * push;
+                                            sepForce.z += az * push;
                                         }
                                     }
                                 }
@@ -371,13 +376,19 @@ namespace GameCore.Demo.SurvivorIO
 
                 Vector3 nextPos = ClampToArena(pos + velocity * dt);
                 nextPos.y = e.IsBoss ? 1.25f : 0.55f;
-                e.transform.position = nextPos;
+                e.CachedPos = nextPos;
 
-                if (velocity.sqrMagnitude > 0.05f)
+                // Combine position + rotation into 1 C++ SetPositionAndRotation call (and stagger rotation Slerp on horde!)
+                float velHorizSqr = velocity.x * velocity.x + velocity.z * velocity.z;
+                if (velHorizSqr > 0.05f && (e.IsBoss || ((i + _tickFrame) & 1) == 0))
                 {
-                    Vector3 look = new Vector3(velocity.x, 0f, velocity.z);
-                    if (look.sqrMagnitude > 0.01f)
-                        e.transform.rotation = Quaternion.Slerp(e.transform.rotation, Quaternion.LookRotation(look), Mathf.Min(1f, 10f * dt));
+                    Quaternion targetRot = Quaternion.LookRotation(new Vector3(velocity.x, 0f, velocity.z));
+                    e.CachedRot = Quaternion.Slerp(e.CachedRot, targetRot, Mathf.Min(1f, 16f * dt));
+                    e.CachedTransform.SetPositionAndRotation(nextPos, e.CachedRot);
+                }
+                else
+                {
+                    e.CachedTransform.position = nextPos;
                 }
 
                 // Contact Damage Check
@@ -484,7 +495,11 @@ namespace GameCore.Demo.SurvivorIO
             if (enemy.IsBoss && enemy == _activeBoss)
                 _state.BossHp.Value = Mathf.Max(0, enemy.Hp);
 
-            _bus.Publish(new SurvivorDamageDealtEvent(hitPos + Vector3.up * 0.9f, actual, isCrit, isPlayerHit: false, isHeal: false));
+            if (_dmgEventsThisFrame < 18)
+            {
+                _dmgEventsThisFrame++;
+                _bus.Publish(new SurvivorDamageDealtEvent(hitPos + Vector3.up * 0.9f, actual, isCrit, isPlayerHit: false, isHeal: false));
+            }
             SpawnHitBurstVfx(hitPos);
 
             if (enemy.Hp <= 0)
@@ -493,26 +508,42 @@ namespace GameCore.Demo.SurvivorIO
 
         private void DamageEnemiesInRadius(Vector3 center, float radius, int damage, uint excludeGen)
         {
-            for (int i = _enemies.Count - 1; i >= 0; i--)
-            {
-                var e = _enemies[i];
-                if (e == null || !e.gameObject.activeInHierarchy || e.Hp <= 0) continue;
-                if (excludeGen != 0 && e.GenerationId == excludeGen) continue;
+            // SpatialHashGrid2D local cell query instead of O(N) scan across 1,250 enemies!
+            int cellSpan = Mathf.Max(1, Mathf.CeilToInt((radius + 1.8f) / _grid.CellSize));
+            _grid.PosToCell(center, out int cx, out int cz);
 
-                Vector3 diff = e.transform.position - center;
-                diff.y = 0f;
-                float r = radius + e.ContactRadius;
-                if (diff.sqrMagnitude <= r * r)
+            for (int dz = -cellSpan; dz <= cellSpan; dz++)
+            {
+                for (int dx = -cellSpan; dx <= cellSpan; dx++)
                 {
-                    bool crit = UnityEngine.Random.value < 0.14f;
-                    DamageEnemy(e, Mathf.RoundToInt(damage * (crit ? 1.6f : 1f)), crit, e.transform.position);
+                    int idx = _grid.GetCellHead(cx + dx, cz + dz);
+                    while (idx >= 0)
+                    {
+                        int nextIdx = _grid.GetNext(idx);
+                        if (idx < _enemies.Count)
+                        {
+                            var e = _enemies[idx];
+                            if (e != null && e.IsActiveInSim && e.Hp > 0 && (excludeGen == 0 || e.GenerationId != excludeGen))
+                            {
+                                float dxPos = e.CachedPos.x - center.x;
+                                float dzPos = e.CachedPos.z - center.z;
+                                float r = radius + e.ContactRadius;
+                                if (dxPos * dxPos + dzPos * dzPos <= r * r)
+                                {
+                                    bool crit = UnityEngine.Random.value < 0.14f;
+                                    DamageEnemy(e, Mathf.RoundToInt(damage * (crit ? 1.6f : 1f)), crit, e.CachedPos);
+                                }
+                            }
+                        }
+                        idx = nextIdx;
+                    }
                 }
             }
         }
 
         private void KillEnemy(SurvivorEnemyVisual enemy)
         {
-            Vector3 pos = enemy.transform.position;
+            Vector3 pos = enemy.CachedPos;
             bool isBoss = enemy.IsBoss;
             int xpValue = enemy.XpDropValue;
 
@@ -559,7 +590,11 @@ namespace GameCore.Demo.SurvivorIO
 
             _state.MetaRevision.Value++;
             MarkMetaDirty();
-            _audio.Play("sfx_surv_gem");
+            if (_gemSfxCooldown <= 0f)
+            {
+                _gemSfxCooldown = 0.06f;
+                _audio.Play("sfx_surv_gem");
+            }
         }
     }
 }

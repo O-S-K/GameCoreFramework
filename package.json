@@ -1,11 +1,11 @@
 {
   "name": "com.gamecore.framework",
-  "version": "1.0.0",
+  "version": "0.9.0",
   "displayName": "GameCore Modular Framework",
-  "description": "Lightweight, modular, interface-driven Unity core framework with custom scoped DI, zero-alloc struct EventBus, UniTask async flows, Addressables, and Newtonsoft.Json.",
+  "description": "Lightweight, modular, interface-driven Unity core framework with custom scoped DI, zero-alloc struct EventBus, UniTask async flows, optional Addressables, and Newtonsoft.Json. Requires UniTask (com.cysharp.unitask), installed separately.",
   "unity": "2022.3",
+  "license": "MIT",
   "dependencies": {
-    "com.unity.addressables": "1.21.19",
     "com.unity.nuget.newtonsoft-json": "3.2.1"
   },
   "samples": [
@@ -21,8 +21,13 @@
     },
     {
       "displayName": "Demo 3 - Match-3 Puzzle (100-Level Saga)",
-      "description": "Zero-setup playable Match-3 Puzzle showcasing pure-C# BoardEngine, async Cascade FSM, VirtualScrollView 100-Level Grid bound to ReactiveList, MVP Presenters, and Json/PlayerPrefs/XML Storage.",
+      "description": "Requires Addressables; com.gamecore.security is optional (installing it enables ProtectedInt mirrors and the app-integrity boot check). (Optional sprites are loaded through Addressables; without built Addressables content the demo still runs without those sprites, and Addressables logs errors for the missing sprite keys). Playable Match-3 Puzzle showcasing pure-C# BoardEngine, async Cascade FSM, VirtualScrollView 100-Level Grid bound to ReactiveList, MVP Presenters, and Json/PlayerPrefs/XML Storage.",
       "path": "Samples~/Demo_MatchPuzzle"
+    },
+    {
+      "displayName": "Shader - Instanced Lit (Built-in Render Pipeline)",
+      "description": "GameCore/InstancedLit: minimal lit + rim shader with GPU-instanced _Color, for use with PooledEntityBase.SetTint. Built-in RP only (not URP/HDRP).",
+      "path": "Samples~/Shader_InstancedLit"
     }
   ]
 }

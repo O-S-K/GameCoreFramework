@@ -10,11 +10,13 @@ namespace GameCore.Demo.SurvivorIO
     {
         public readonly Action OnResume;
         public readonly Action OnRestart;
+        public readonly Action OnClosedUnexpectedly;
 
-        public SurvivorPauseTalentModel(Action onResume, Action onRestart)
+        public SurvivorPauseTalentModel(Action onResume, Action onRestart, Action onClosedUnexpectedly = null)
         {
             OnResume = onResume;
             OnRestart = onRestart;
+            OnClosedUnexpectedly = onClosedUnexpectedly;
         }
     }
 
@@ -24,6 +26,7 @@ namespace GameCore.Demo.SurvivorIO
         private readonly IAudioService _audio;
         private readonly IAutoSaveService _autoSave;
         private SurvivorPauseTalentModel _model;
+        private bool _handledAction;
 
         public SurvivorPauseTalentPopupPresenter(SurvivorRunState state, IAudioService audio, IAutoSaveService autoSave)
         {
@@ -35,6 +38,7 @@ namespace GameCore.Demo.SurvivorIO
         protected override UniTask OnOpenAsync(SurvivorPauseTalentModel model, CancellationToken ct)
         {
             _model = model;
+            _handledAction = false;
             View.SetVolumes(
                 _audio.GetChannelVolume(AudioChannel.Music),
                 _audio.GetChannelVolume(AudioChannel.Sfx),
@@ -52,17 +56,25 @@ namespace GameCore.Demo.SurvivorIO
 
         protected override void OnClose()
         {
-            if (View == null) return;
-            View.OnResumeClicked -= HandleResume;
-            View.OnRestartClicked -= HandleRestart;
-            View.OnMusicVolumeChanged -= HandleMusicVolume;
-            View.OnSfxVolumeChanged -= HandleSfxVolume;
-            View.OnUiVolumeChanged -= HandleUiVolume;
-            View.OnBuyTalentClicked -= HandleBuyTalent;
+            if (View != null)
+            {
+                View.OnResumeClicked -= HandleResume;
+                View.OnRestartClicked -= HandleRestart;
+                View.OnMusicVolumeChanged -= HandleMusicVolume;
+                View.OnSfxVolumeChanged -= HandleSfxVolume;
+                View.OnUiVolumeChanged -= HandleUiVolume;
+                View.OnBuyTalentClicked -= HandleBuyTalent;
+            }
+
+            if (!_handledAction)
+            {
+                _handledAction = true;
+                _model?.OnClosedUnexpectedly?.Invoke();
+            }
         }
 
-        private void HandleResume() => _model?.OnResume?.Invoke();
-        private void HandleRestart() => _model?.OnRestart?.Invoke();
+        private void HandleResume() { _handledAction = true; _model?.OnResume?.Invoke(); }
+        private void HandleRestart() { _handledAction = true; _model?.OnRestart?.Invoke(); }
         private void HandleMusicVolume(float v) => _audio.SetChannelVolume(AudioChannel.Music, v);
         private void HandleSfxVolume(float v) => _audio.SetChannelVolume(AudioChannel.Sfx, v);
         private void HandleUiVolume(float v) => _audio.SetChannelVolume(AudioChannel.Ui, v);

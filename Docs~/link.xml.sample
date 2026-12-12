@@ -1,0 +1,13 @@
+<!-- Copy to Assets/link.xml and replace the assembly names with the ones that contain classes you register
+     with container.Register<T>() / Core.Create<T>(). A link.xml inside a package is not reliably picked up, so keep it under Assets/. -->
+<linker>
+  <!-- Preserve every type and constructor in your gameplay assembly -->
+  <assembly fullname="Assembly-CSharp" preserve="all"/>
+
+  <!-- Or keep it narrow: only one namespace of an asmdef assembly -->
+  <!--
+  <assembly fullname="MyGame.Services">
+    <namespace fullname="MyGame.Services" preserve="all"/>
+  </assembly>
+  -->
+</linker>

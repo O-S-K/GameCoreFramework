@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and the project uses [Semantic Versioning](https://semver.org/). While the version is `0.x`, minor releases may contain breaking changes.
+
+## [0.9.0] - 2026-12-12
+
+The version was reset from `1.0.0` to `0.9.0`: the API is still settling and has not shipped in a production title yet.
+
+### Added
+- MIT license (`LICENSE.md`).
+- **Save encryption v3 (`GCA3`)**: keys are now derived with PBKDF2-HMAC-SHA256 and a random salt instead of a single SHA-256 pass.
+  Salt and iteration count are stored in the payload, so cloud-exported saves stay portable. `GCA2` and v1 saves are still readable.
+- `ISaveKeyProvider`: supply the save passphrase from code (or Keystore/Keychain) instead of serializing it in a scene.
+  `StorageModuleInstaller` prefers a registered provider over its constructor passphrase.
+- `StorageModuleInstaller(..., kdfIterations)` and `AesEncryptor(passphrase, kdfIterations)`.
+- `Core.*` / `Core.Get<T>()` cache resolved singletons per container. `ServiceContainer.Version` exposes the invalidation counter.
+- PlayMode test assembly (`Tests/PlayMode`) covering `PrefabPoolService` and async `StorageService`; new EditMode tests for encryption and the `Core` cache.
+- GitHub Actions workflow running EditMode + PlayMode with and without Addressables.
+- `Docs~/IL2CPP.md` and `Docs~/link.xml.sample`.
+
+### Changed
+- **Addressables is now optional.** It was removed from `package.json` dependencies; `GameCore.Modules` enables
+  `AddressablesAssetProvider` / `AddressablesSceneLoader` only when `com.unity.addressables` (>= 1.19) is installed
+  (`GAMECORE_ADDRESSABLES`). Without it, `useAddressables: true` logs an error and falls back to Resources / Build Settings scenes.
+  **Upgrade note:** projects that relied on this package pulling Addressables in must add `com.unity.addressables` to their own manifest.
+- Large source files were split without behaviour changes: one type per file for installers/providers, per-module contract files
+  (`PoolingContracts.cs`, `StorageContracts.cs`, `SceneContracts.cs`, `UIContracts.cs`, `AudioContracts.cs`, `WebContracts.cs`),
+  and partial classes for `UIService`, `PrefabPoolService` and `AudioService`. No public type or namespace changed.
+- `ServiceContainer` documentation no longer claims to be reflection-free: auto-wiring (`Register<T>()`, `Create<T>()`) reflects over the
+  constructor once per type. The "no public constructor" error now explains IL2CPP stripping and how to fix it.
+
+- `GameCore/InstancedLit` shader moved from `Runtime/Shaders` to the optional sample "Shader - Instanced Lit" (`Samples~/Shader_InstancedLit`).
+  It only supports the Built-in Render Pipeline, so it no longer ships in every project. The asset GUID is unchanged.
+  **Upgrade note:** if a material uses this shader, import the sample from Package Manager > GameCore Modular Framework > Samples.
+- The three demo samples (`Samples~/Demo_SurvivorIO`, `Demo_FPSArena`, `Demo_MatchPuzzle`) were synced with the current GameCoreDemos project;
+  they now use the framework performance APIs (`PooledEntityBase`, `SwapBackList`, `GameCore.Kernel.SpatialHashGrid2D`, sub-canvas isolation).
+  **Upgrade note:** "Demo 3 - Match-3 Puzzle" now requires Addressables. `com.gamecore.security` is optional: when it is installed the sample
+  defines `GAMECORE_SECURITY` and enables the ProtectedInt mirrors and the app-integrity boot check.
+- `Tools~/perf-audit.py`: follows helper methods called from Tick/Update (including other files of a partial class), reads expression-bodied
+  and single-line bodies, resolves inherited MonoBehaviour bases, counts TextMeshPro/RawImage, skips MAT001 on URP/HDRP, caps the score cost
+  per rule, and adds `--include-packages` / `--instancing-on-srp`. Lookups found only in helper methods are reported as WARN.
+
+### Fixed
+- `.gitignore` ignored every folder named `Build/`, which silently excluded `Editor/Build` from the repository.
+  Unity project folders are now anchored to the repo root.
+- `Tools~/perf-audit.py` reported `PASS | Score=100` without scanning anything when the project lived under a folder named
+  `Temp`, `Builds`, `Logs`, `Library`, `Obj` or `External`. An empty scan now prints `EMPTY` and `--check` exits with 2.
+- Skill router hook: the unaccented keyword `cham` also matched "chạm"/"chấm" and the file pattern `Pool` matched every pooling file.
+
+### Known issues
+- `Editor/Build` sources (`GameCoreBuildProfileSO`, `GameCoreBuildRunner`, ...) were never committed because of the `.gitignore` bug above.
+  Until they are added, `Editor/Dashboard/Tabs/BuildDashboardTab.cs` and one test in `StudioProductionSystemsTests.cs` do not compile from a clean clone.
+- Saves written by 0.9.0 cannot be read by earlier versions of the framework.

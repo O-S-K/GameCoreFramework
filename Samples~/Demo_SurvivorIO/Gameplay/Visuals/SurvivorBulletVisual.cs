@@ -1,13 +1,9 @@
-using System;
-using System.Collections.Generic;
-using Cysharp.Threading.Tasks;
-using GameCore.Abstractions;
-using GameCore.Kernel;
+using GameCore.Pooling;
 using UnityEngine;
 
 namespace GameCore.Demo.SurvivorIO
 {
-    public sealed class SurvivorBulletVisual : MonoBehaviour, IPoolable
+    public sealed class SurvivorBulletVisual : PooledEntityBase
     {
         public Vector3 Velocity;
         public float Life;
@@ -19,8 +15,9 @@ namespace GameCore.Demo.SurvivorIO
         public bool IsEnemyOrb;
         public uint LastHitGeneration;
 
-        public void OnSpawned()
+        public override void OnSpawned()
         {
+            base.OnSpawned();
             PierceLeft = 0;
             IsFireball = false;
             BlastRadius = 0f;
@@ -29,8 +26,9 @@ namespace GameCore.Demo.SurvivorIO
             LastHitGeneration = 0;
         }
 
-        public void OnDespawned()
+        public override void OnDespawned()
         {
+            base.OnDespawned();
             Velocity = Vector3.zero;
             Life = 0f;
         }

@@ -10,7 +10,7 @@ using UnityEngine.UI;
 
 namespace GameCore.Demo.SurvivorIO
 {
-    public sealed class SurvivorDamageNumberItem : MonoBehaviour, IPoolable
+    public sealed class SurvivorDamageNumberItem : MonoBehaviour, IPoolable, ISwapBackItem
     {
         [SerializeField] private Text _label;
 
@@ -21,6 +21,11 @@ namespace GameCore.Demo.SurvivorIO
         public float BaseScale = 1f;
         public Color BaseColor = Color.white;
         public RectTransform Rect;
+        public int SwapIndex { get; set; } = -1;
+
+        private CanvasRenderer _canvasRenderer;
+        private float _lastScale = -1f;
+        private float _lastAlpha = -1f;
 
         public void EnsureBuilt()
         {
@@ -38,12 +43,15 @@ namespace GameCore.Demo.SurvivorIO
             _label.horizontalOverflow = HorizontalWrapMode.Overflow;
             _label.verticalOverflow = VerticalWrapMode.Overflow;
 
-            var outline = GetComponent<Outline>();
-            if (outline == null)
+            if (_canvasRenderer == null) _canvasRenderer = _label.canvasRenderer;
+
+            // Lightweight single-pass Shadow (2x verts) instead of heavy 4-pass Outline (5x verts!)
+            var shadow = GetComponent<Shadow>();
+            if (shadow == null)
             {
-                outline = gameObject.AddComponent<Outline>();
-                outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
-                outline.effectDistance = new Vector2(1.5f, -1.5f);
+                shadow = gameObject.AddComponent<Shadow>();
+                shadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+                shadow.effectDistance = new Vector2(1.5f, -1.5f);
             }
         }
 
@@ -78,6 +86,9 @@ namespace GameCore.Demo.SurvivorIO
             }
 
             _label.color = BaseColor;
+            _lastScale = BaseScale;
+            _lastAlpha = 1f;
+            if (_canvasRenderer != null) _canvasRenderer.SetAlpha(1f);
             Rect.localScale = Vector3.one * BaseScale;
         }
 
@@ -86,13 +97,17 @@ namespace GameCore.Demo.SurvivorIO
             if (Rect != null)
             {
                 Rect.position = screenPos;
-                Rect.localScale = Vector3.one * (BaseScale * scaleMultiplier);
+                float targetScale = BaseScale * scaleMultiplier;
+                if (Mathf.Abs(targetScale - _lastScale) > 0.002f)
+                {
+                    _lastScale = targetScale;
+                    Rect.localScale = new Vector3(targetScale, targetScale, targetScale);
+                }
             }
-            if (_label != null)
+            if (_canvasRenderer != null && Mathf.Abs(alpha - _lastAlpha) > 0.01f)
             {
-                Color c = BaseColor;
-                c.a = alpha;
-                _label.color = c;
+                _lastAlpha = alpha;
+                _canvasRenderer.SetAlpha(alpha);
             }
         }
 

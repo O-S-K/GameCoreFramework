@@ -139,7 +139,10 @@ namespace GameCore.Kernel
         protected virtual void OnDestroy()
         {
             if (GameCoreContext.RootContainer == _rootContainer)
+            {
                 GameCoreContext.RootContainer = null;
+                Core.ClearCache(); // drop cached service references so the old container can be collected
+            }
 
             if (_appCts != null)
             {

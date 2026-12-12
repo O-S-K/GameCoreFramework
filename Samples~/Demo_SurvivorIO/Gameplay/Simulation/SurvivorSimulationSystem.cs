@@ -12,8 +12,9 @@ namespace GameCore.Demo.SurvivorIO
     /// projectiles, orbiting sawblades, lightning bolts, fireballs, XP gems, field pickups, VFX, camera shake)
     /// inside ONE ITickable loop with zero per-entity MonoBehaviour.Update() scripts.
     /// </summary>
-    public sealed partial class SurvivorSimulationSystem : ITickable, ILateTickable, IUnscaledTickable, IDisposable
+    public sealed partial class SurvivorSimulationSystem : ITickable, ILateTickable, IUnscaledTickable, ITickGrouped, IDisposable
     {
+        public TickGroup TickGroup => TickGroup.Gameplay;
         public const string GroupEnemies = "Survivor_Enemies";
         public const string GroupBosses = "Survivor_Bosses";
         public const string GroupBullets = "Survivor_Bullets";
@@ -38,16 +39,27 @@ namespace GameCore.Demo.SurvivorIO
         private readonly IConfigRepository<string, UpgradeConfig> _upgrades;
         private readonly SurvivorPauseCoordinator _pause;
 
-        private readonly List<SurvivorEnemyVisual> _enemies = new(140);
-        private readonly List<SurvivorBulletVisual> _bullets = new(160);
-        private readonly List<SurvivorBulletVisual> _enemyOrbs = new(64);
-        private readonly List<SurvivorSawbladeVisual> _sawblades = new(8);
-        private readonly List<SurvivorXpGemVisual> _gems = new(190);
-        private readonly List<SurvivorPickupVisual> _pickups = new(24);
-        private readonly List<SurvivorTransientVfxVisual> _transientVfx = new(64);
-        private readonly SpatialHashGrid2D _grid = new();
+        /// <summary>
+        /// 10x Horde Stress Test multiplier (scales simultaneous enemies, spawn batch, projectile count, and damage by 10x).
+        /// </summary>
+        public int HordeMultiplier = 10;
+
+        private readonly SwapBackList<SurvivorEnemyVisual> _enemies = new(1300);
+        private readonly SwapBackList<SurvivorBulletVisual> _bullets = new(1650);
+        private readonly List<SurvivorBulletVisual> _enemyOrbs = new(128);
+        private readonly List<SurvivorSawbladeVisual> _sawblades = new(16);
+        private readonly SwapBackList<SurvivorXpGemVisual> _gems = new(520);
+        private readonly List<SurvivorPickupVisual> _pickups = new(32);
+        private readonly List<SurvivorTransientVfxVisual> _transientVfx = new(128);
+        private readonly SpatialHashGrid2D _grid = new(halfWorld: 60f, cellSize: 2.5f, maxEntries: 2048);
         private readonly HashSet<uint> _chainVisited = new();
         private readonly List<GameObject> _runtimeFallbacks = new(8);
+
+        private int _vfxSpawnedThisFrame;
+        private int _dmgEventsThisFrame;
+        private float _gemSfxCooldown;
+        private float _metaDirtyCooldown;
+        private int _tickFrame;
 
         private Transform _player;
         private Camera _topDownCam;
@@ -110,6 +122,9 @@ namespace GameCore.Demo.SurvivorIO
         public Transform PlayerTransform => _player;
         public Camera TopDownCamera => _topDownCam;
         public SurvivorPauseCoordinator Pause => _pause;
+        public int ActiveEnemyCount => _enemies.Count;
+        public int ActiveBulletCount => _bullets.Count;
+        public int ActiveGemCount => _gems.Count;
         public event Action<float> OnAfterCameraLateTick;
 
         public SurvivorSimulationSystem(
@@ -131,6 +146,7 @@ namespace GameCore.Demo.SurvivorIO
             _ui = ui;
             _upgrades = upgrades;
             _pause = pause ?? new SurvivorPauseCoordinator(time);
+            _autoSave?.RegisterSource("survivor_meta", () => _state.MetaSave, StorageOptions.Secure("Survivor_Meta", compress: true), defaultDebounceSeconds: 2.0f);
         }
 
         /// <summary>Backward-compatible setup signature used by existing tests/callers.</summary>
@@ -180,26 +196,27 @@ namespace GameCore.Demo.SurvivorIO
             _pool.RegisterSceneBoundGroup(GroupVfx);
             _pool.RegisterSceneBoundGroup(GroupTelegraphs);
 
+            int mult = Mathf.Max(1, HordeMultiplier);
             if (_enemyPrefab != null)
-                _pool.Prewarm(_enemyPrefab.gameObject, 32, GroupEnemies, maxSize: 130, PoolLimitMode.RecycleOldest);
+                _pool.Prewarm(_enemyPrefab.gameObject, Mathf.Min(240, 32 * mult), GroupEnemies, maxSize: 125 * mult + 10, PoolLimitMode.RecycleOldest);
             if (_bulletPrefab != null)
-                _pool.Prewarm(_bulletPrefab.gameObject, 36, GroupBullets, maxSize: 160, PoolLimitMode.RecycleOldest);
+                _pool.Prewarm(_bulletPrefab.gameObject, Mathf.Min(240, 36 * mult), GroupBullets, maxSize: 160 * mult, PoolLimitMode.RecycleOldest);
             if (_enemyOrbPrefab != null)
-                _pool.Prewarm(_enemyOrbPrefab.gameObject, 16, GroupEnemyOrbs, maxSize: 60, PoolLimitMode.RecycleOldest);
+                _pool.Prewarm(_enemyOrbPrefab.gameObject, 24, GroupEnemyOrbs, maxSize: 120, PoolLimitMode.RecycleOldest);
             if (_sawbladePrefab != null)
-                _pool.Prewarm(_sawbladePrefab.gameObject, 6, GroupSawblades, maxSize: 8, PoolLimitMode.Expand);
+                _pool.Prewarm(_sawbladePrefab.gameObject, 8, GroupSawblades, maxSize: 16, PoolLimitMode.Expand);
             if (_lightningBeamPrefab != null)
-                _pool.Prewarm(_lightningBeamPrefab.gameObject, 8, GroupVfx, maxSize: 28, PoolLimitMode.RecycleOldest);
+                _pool.Prewarm(_lightningBeamPrefab.gameObject, 16, GroupVfx, maxSize: 64, PoolLimitMode.RecycleOldest);
             if (_fireballPrefab != null)
-                _pool.Prewarm(_fireballPrefab.gameObject, 8, GroupBullets, maxSize: 24, PoolLimitMode.RecycleOldest);
+                _pool.Prewarm(_fireballPrefab.gameObject, 24, GroupBullets, maxSize: 24 * mult, PoolLimitMode.RecycleOldest);
             if (_bossTelegraphPrefab != null)
                 _pool.Prewarm(_bossTelegraphPrefab.gameObject, 2, GroupTelegraphs, maxSize: 4, PoolLimitMode.Expand);
             if (_gemPrefab != null)
-                _pool.Prewarm(_gemPrefab.gameObject, 48, GroupGems, maxSize: 180, PoolLimitMode.RecycleOldest);
+                _pool.Prewarm(_gemPrefab.gameObject, 120, GroupGems, maxSize: 500, PoolLimitMode.RecycleOldest);
             if (_pickupPrefab != null)
-                _pool.Prewarm(_pickupPrefab.gameObject, 6, GroupPickups, maxSize: 20, PoolLimitMode.RecycleOldest);
+                _pool.Prewarm(_pickupPrefab.gameObject, 8, GroupPickups, maxSize: 24, PoolLimitMode.RecycleOldest);
             if (_hitBurstVfxPrefab != null)
-                _pool.Prewarm(_hitBurstVfxPrefab, 20, GroupVfx, maxSize: 60, PoolLimitMode.RecycleOldest);
+                _pool.Prewarm(_hitBurstVfxPrefab, 32, GroupVfx, maxSize: 96, PoolLimitMode.RecycleOldest);
 
             SyncSawbladeCount();
         }
@@ -212,18 +229,27 @@ namespace GameCore.Demo.SurvivorIO
         public void OpenPauseTalentShop()
         {
             if (_isRunEnded) return;
-            if (_ui.IsOpen<SurvivorPauseTalentPopupView>()) return;
-            if (_ui.IsOpen<SurvivorUpgradePopupView>() || _ui.IsOpen<SurvivorGameOverPopupView>()) return;
+            if (_pause.HasLock(PauseReasonPauseMenu) || _pause.HasLock(PauseReasonLevelUp) || _pause.HasLock(PauseReasonGameOver)) return;
+            if (_ui.IsOpen<SurvivorPauseTalentPopupView>() || _ui.IsOpen<SurvivorUpgradePopupView>() || _ui.IsOpen<SurvivorGameOverPopupView>()) return;
+            if (_ui.PendingPopupCount > 0) return;
 
             _pause.Acquire(PauseReasonPauseMenu);
             _audio.Play("sfx_ui_click");
-            _ui.Open<SurvivorPauseTalentPopupView>(new SurvivorPauseTalentModel(
-                onResume: ClosePauseTalentShop,
-                onRestart: () =>
+            _ui.Open<SurvivorPauseTalentPopupView>(
+                new SurvivorPauseTalentModel(
+                    onResume: ClosePauseTalentShop,
+                    onRestart: () =>
+                    {
+                        ClosePauseTalentShop();
+                        RestartRun();
+                    },
+                    onClosedUnexpectedly: () => _pause.ReleaseAllForReason(PauseReasonPauseMenu)),
+                new UIOpenOptions
                 {
-                    ClosePauseTalentShop();
-                    RestartRun();
-                }));
+                    HidePreviousOnSameLayer = false,
+                    PushToHistory = false,
+                    BlockInputDuringTransition = true
+                });
         }
 
         public void ClosePauseTalentShop()
@@ -289,7 +315,13 @@ namespace GameCore.Demo.SurvivorIO
                 {
                     _ui.GoBackAsync().Forget();
                 }
-                else if (!_isRunEnded && !_ui.IsOpen<SurvivorUpgradePopupView>() && !_ui.IsOpen<SurvivorGameOverPopupView>())
+                else if (!_isRunEnded &&
+                         !_pause.HasLock(PauseReasonLevelUp) &&
+                         !_pause.HasLock(PauseReasonPauseMenu) &&
+                         !_pause.HasLock(PauseReasonGameOver) &&
+                         _ui.PendingPopupCount == 0 &&
+                         !_ui.IsOpen<SurvivorUpgradePopupView>() &&
+                         !_ui.IsOpen<SurvivorGameOverPopupView>())
                 {
                     OpenPauseTalentShop();
                 }
@@ -303,7 +335,12 @@ namespace GameCore.Demo.SurvivorIO
         {
             if (_player == null || _isRunEnded) return;
 
+            _vfxSpawnedThisFrame = 0;
+            _dmgEventsThisFrame = 0;
+            _tickFrame++;
             float dt = Mathf.Min(rawDt, 0.05f);
+            if (_gemSfxCooldown > 0f) _gemSfxCooldown -= dt;
+            if (_metaDirtyCooldown > 0f) _metaDirtyCooldown -= dt;
             _state.ElapsedSeconds.Value += dt;
             _damageInvulnTimer = Mathf.Max(0f, _damageInvulnTimer - dt);
             _trauma = Mathf.Max(0f, _trauma - 2.2f * dt);
@@ -381,7 +418,7 @@ namespace GameCore.Demo.SurvivorIO
             for (int i = _enemies.Count - 1; i >= 0; i--)
             {
                 var e = _enemies[i];
-                if (e == null || !e.gameObject.activeInHierarchy || e.Hp <= 0)
+                if (e == null || !e.IsActiveInSim || e.Hp <= 0)
                 {
                     if (e != null && e.ActiveTelegraph != null)
                     {
@@ -391,7 +428,7 @@ namespace GameCore.Demo.SurvivorIO
                     _enemies.RemoveAt(i);
                     continue;
                 }
-                _grid.Insert(i, e.transform.position);
+                _grid.Insert(i, e.CachedPos);
             }
         }
 
@@ -434,7 +471,7 @@ namespace GameCore.Demo.SurvivorIO
                 isNewRecord = true;
             }
 
-            MarkMetaDirty();
+            MarkMetaDirty(force: true);
             _autoSave.FlushAllImmediate();
 
             _pause.Acquire(PauseReasonGameOver);
@@ -457,8 +494,9 @@ namespace GameCore.Demo.SurvivorIO
         // ===========================
         private void SpawnHitBurstVfx(Vector3 pos)
         {
-            if (_hitBurstVfxPrefab == null) return;
-            var fx = _pool.Spawn(_hitBurstVfxPrefab, pos, Quaternion.identity, null, GroupVfx, 60, PoolLimitMode.RecycleOldest);
+            if (_hitBurstVfxPrefab == null || _vfxSpawnedThisFrame >= 16) return;
+            _vfxSpawnedThisFrame++;
+            var fx = _pool.Spawn(_hitBurstVfxPrefab, pos, Quaternion.identity, null, GroupVfx, 96, PoolLimitMode.RecycleOldest);
             if (fx != null) _pool.DespawnAfter(fx, 0.25f);
         }
 
@@ -527,8 +565,9 @@ namespace GameCore.Demo.SurvivorIO
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (e == null || !e.gameObject.activeInHierarchy || e.Hp <= 0) continue;
-                float sqr = (e.transform.position - from).sqrMagnitude;
+                if (e == null || !e.IsActiveInSim || e.Hp <= 0) continue;
+                Vector3 d = e.CachedPos - from;
+                float sqr = d.x * d.x + d.z * d.z;
                 if (sqr < bestSqr)
                 {
                     bestSqr = sqr;
@@ -538,9 +577,11 @@ namespace GameCore.Demo.SurvivorIO
             return best;
         }
 
-        private void MarkMetaDirty()
+        private void MarkMetaDirty(bool force = false)
         {
-            _autoSave.MarkDirty("survivor_meta", () => _state.MetaSave, StorageOptions.Secure("Survivor_Meta", compress: true), debounceSeconds: 2.0f);
+            if (!force && _metaDirtyCooldown > 0f) return;
+            _metaDirtyCooldown = 0.5f;
+            _autoSave.MarkDirty("survivor_meta");
         }
 
         // ===========================

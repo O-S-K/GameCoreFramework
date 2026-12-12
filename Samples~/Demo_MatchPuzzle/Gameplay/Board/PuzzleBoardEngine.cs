@@ -130,6 +130,7 @@ namespace GameCore.Demo.MatchPuzzle
 
         public int ScoreGained;
         public int IceBrokenCount;
+        public int ComboIndex = 1;
         public bool WasSpecialCombo;
         public string ComboLabel = string.Empty;
         public GridPos CenterPos;

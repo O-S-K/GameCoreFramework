@@ -2,7 +2,7 @@
 /**
  * GameCore Non-Blocking Skill Router Hook (UserPromptSubmit / PreToolUse).
  * Supports English, accented Vietnamese, and unaccented Vietnamese via NFD normalization.
- * Matches user prompt or file path against all 6 GameCore skills and emits a one-time hint per session.
+ * Matches user prompt or file path against all 7 GameCore skills and emits a one-time hint per session.
  * Never blocks tool execution (always exits 0).
  */
 
@@ -23,8 +23,8 @@ const RULES = [
   {
     skill: "gamecore-perf-audit",
     reason: "Performance profiling, FPS drop, GC allocation, Draw Call, or Canvas rebuild optimization detected",
-    promptPattern: /\b(fps|lag|giat|tut\s*fps|hieu\s*nang|toi\s*uu|perf|performance|profiler|draw\s*call|batching|instancing|gc\s*alloc|canvas\s*rebuild|memory\s*leak|chong\s*giat|cham|nang\s*may)\b/i,
-    filePattern: /(Simulation|Pool|ComboFx|Performance|Profiler|SpatialHash)/i,
+    promptPattern: /\b(fps|lag|giat|tut\s*fps|hieu\s*nang|toi\s*uu|perf|performance|profiler|draw\s*call|batching|instancing|gc\s*alloc|canvas\s*rebuild|memory\s*leak|chong\s*giat|nang\s*may|(?:bi|chay|load|game|rat|hoi|qua)\s*cham|cham\s*(?:qua|hon|lam|the|vay|di|dan))\b/i,
+    filePattern: /(Simulation|ComboFx|Performance|Profiler|SpatialHash|perf-audit)/i,
   },
   {
     skill: "gamecore-ui-screen",

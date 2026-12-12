@@ -5,6 +5,37 @@ namespace GameCore.Demo.MatchPuzzle
 {
     public sealed partial class PuzzleBoardEngine
     {
+        /// <summary>
+        /// Detonates the entire board in a fiery + electric Supernova blast (used for high-combo fever or stress testing).
+        /// </summary>
+        public BoardStepResult TriggerBoardSupernovaStep(int comboIndex = 4)
+        {
+            SyncGridToCells();
+            var center = new GridPos(Size / 2, Size / 2);
+            var step = new BoardStepResult
+            {
+                ComboIndex = Mathf.Max(4, comboIndex),
+                WasSpecialCombo = true,
+                ComboLabel = "SUPERNOVA! BOARD EXPLOSION!",
+                CenterPos = center
+            };
+
+            step.TriggeredSpecials.Add(new TriggeredSpecialInfo(center, SpecialTileType.Rainbow));
+            step.TriggeredSpecials.Add(new TriggeredSpecialInfo(center, SpecialTileType.Bomb));
+            step.TriggeredSpecials.Add(new TriggeredSpecialInfo(center, SpecialTileType.StripedH));
+            step.TriggeredSpecials.Add(new TriggeredSpecialInfo(center, SpecialTileType.StripedV));
+
+            var toClear = new HashSet<GridPos>();
+            for (int r = 0; r < Size; r++)
+            {
+                for (int c = 0; c < Size; c++)
+                    toClear.Add(new GridPos(r, c));
+            }
+
+            ApplyStepClearsAndIce(step, toClear, null, null, step.ComboIndex, baseBonus: 800);
+            return step;
+        }
+
         public List<(int Row, int Col)> FindAllMatches()
         {
             SyncGridToCells();
@@ -69,6 +100,7 @@ namespace GameCore.Demo.MatchPuzzle
             SyncGridToCells();
             var step = new BoardStepResult
             {
+                ComboIndex = Mathf.Max(1, comboIndex),
                 WasSpecialCombo = true,
                 CenterPos = new GridPos(r2, c2)
             };
@@ -205,7 +237,10 @@ namespace GameCore.Demo.MatchPuzzle
         public BoardStepResult ResolveMatchesStep(int swapR1, int swapC1, int swapR2, int swapC2, int comboIndex)
         {
             SyncGridToCells();
-            var step = new BoardStepResult();
+            var step = new BoardStepResult
+            {
+                ComboIndex = Mathf.Max(1, comboIndex)
+            };
 
             var hRuns = new List<List<GridPos>>();
             var vRuns = new List<List<GridPos>>();

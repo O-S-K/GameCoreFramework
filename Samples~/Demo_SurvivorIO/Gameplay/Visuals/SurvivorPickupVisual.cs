@@ -1,39 +1,42 @@
-using System;
-using System.Collections.Generic;
-using Cysharp.Threading.Tasks;
-using GameCore.Abstractions;
-using GameCore.Kernel;
+using GameCore.Kernel.Jobs;
+using GameCore.Pooling;
 using UnityEngine;
 
 namespace GameCore.Demo.SurvivorIO
 {
-    public sealed class SurvivorPickupVisual : MonoBehaviour, IPoolable
+    public sealed class SurvivorPickupVisual : PooledEntityBase
     {
         public FieldPickupType PickupType;
         public int Value;
         public float BobPhase;
+        public bool IsBeingPulled;
 
-        private Renderer _renderer;
-        private MaterialPropertyBlock _mpb;
-        private static readonly int ColorId = Shader.PropertyToID("_Color");
-        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private JobBobAndSpinner _jobBob;
 
-        public void SetTint(Color color)
+        public void SetJobBobActive(bool active, Vector3 basePos)
         {
-            if (_renderer == null) _renderer = GetComponentInChildren<Renderer>();
-            if (_renderer == null) return;
-            _mpb ??= new MaterialPropertyBlock();
-            _renderer.GetPropertyBlock(_mpb);
-            _mpb.SetColor(ColorId, color);
-            _mpb.SetColor(BaseColorId, color);
-            _renderer.SetPropertyBlock(_mpb);
+            if (_jobBob == null)
+                _jobBob = GetComponent<JobBobAndSpinner>() ?? gameObject.AddComponent<JobBobAndSpinner>();
+
+            if (_jobBob.enabled != active)
+                _jobBob.enabled = active;
+
+            if (active)
+                _jobBob.Configure(bobAmplitude: 0.16f, bobFrequency: 4.0f, spinSpeedDeg: 120f, basePosition: basePos);
         }
 
-        public void OnSpawned()
+        public override void OnSpawned()
         {
-            BobPhase = UnityEngine.Random.Range(0f, 6.28f);
+            base.OnSpawned();
+            IsBeingPulled = false;
+            BobPhase = Random.Range(0f, 6.28f);
         }
 
-        public void OnDespawned() { }
+        public override void OnDespawned()
+        {
+            base.OnDespawned();
+            IsBeingPulled = false;
+            if (_jobBob != null) _jobBob.enabled = false;
+        }
     }
 }

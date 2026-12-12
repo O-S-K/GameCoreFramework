@@ -17,6 +17,8 @@ container
     .RegisterCollectionItem<ISaveMigrator>(_ => new ProfileV1ToV2Migrator());
 ```
 - `container.Validate()` checks for missing dependencies & circular graphs at boot.
+- `Register<T>()` / `Create<T>()` auto-wiring reads the constructor via reflection once per type (cached). On IL2CPP with Managed Stripping Medium/High, put `[UnityEngine.Scripting.Preserve]` on that constructor or use a factory registration — see `Docs~/IL2CPP.md`.
+- `Core.*` and `Core.Get<T>()` cache resolved singletons per container (invalidated automatically on re-registration, disposal, or a new root), so they are safe in hot paths. Still prefer constructor injection in pure-C# services so dependencies stay visible and testable.
 - Services implementing `IInitializable`, `IAsyncInitializable`, `ITickable`, `IUnscaledTickable`, `IFixedTickable`, `ILateTickable`, `IDisposable` are wired automatically.
 
 ## 2. Tick & Time (`ITickable`, `IUnscaledTickable`, `ITimeService`)

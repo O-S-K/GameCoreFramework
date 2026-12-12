@@ -528,23 +528,4 @@ namespace GameCore.Web
             catch { }
         }
     }
-
-    public sealed class WebModuleInstaller : IModuleInstaller
-    {
-        private readonly string _cacheSubFolder;
-
-        public WebModuleInstaller(string cacheSubFolder = "GameCoreWebCache")
-        {
-            _cacheSubFolder = cacheSubFolder;
-        }
-
-        public void Install(ServiceContainer container)
-        {
-            container.RegisterSingleton<IWebService>(scope =>
-            {
-                scope.TryResolve<ILogService>(out var log);
-                return new WebService(log, _cacheSubFolder);
-            });
-        }
-    }
 }
