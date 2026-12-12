@@ -33,6 +33,11 @@
       "displayName": "Shader - Instanced Lit (Built-in Render Pipeline)",
       "description": "GameCore/InstancedLit: minimal lit + rim shader with GPU-instanced _Color, for use with PooledEntityBase.SetTint. Built-in RP only (not URP/HDRP).",
       "path": "Samples~/Shader_InstancedLit"
+    },
+    {
+      "displayName": "Shader - Instanced Lit (URP)",
+      "description": "GameCore/InstancedLit URP: the same lit + rim shader for the Universal Render Pipeline, with GPU-instanced _BaseColor/_EmissionColor for PooledEntityBase.SetTint. Not SRP Batcher compatible by design; enable GPU Instancing on the material.",
+      "path": "Samples~/Shader_InstancedLit_URP"
     }
   ]
 }
