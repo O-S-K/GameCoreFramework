@@ -10,6 +10,11 @@
   },
   "samples": [
     {
+      "displayName": "Quick Start (10 minutes)",
+      "description": "Smallest useful setup: one bootstrapper, one injected ITickable service, one struct event and one save file. No prefabs or UI. Start here.",
+      "path": "Samples~/QuickStart"
+    },
+    {
       "displayName": "Demo 1 - FPS Arena (Competitive Shooter)",
       "description": "Zero-setup playable FPS Arena vs AI Bots showcasing Round FSM, RecycleOldest Pooling, 3D Spatial Audio, Slow-Mo TimeService, MVP HUD, and Encrypted AutoSave.",
       "path": "Samples~/Demo_FPSArena"
