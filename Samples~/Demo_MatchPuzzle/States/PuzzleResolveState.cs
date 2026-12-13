@@ -83,7 +83,8 @@ namespace GameCore.Demo.MatchPuzzle
                 await UniTask.Delay(TimeSpan.FromMilliseconds(100), cancellationToken: ct);
 
             _controller.NotifyBoardChanged();
-            _state.MovesLeft.Value = Mathf.Max(0, _state.MovesLeft.Value - 1);
+            if (!_state.EndlessMode.Value)
+                _state.MovesLeft.Value = Mathf.Max(0, _state.MovesLeft.Value - 1);
 
             BoardStepResult firstStep = isSpecialCombo
                 ? _board.ResolveSpecialComboStep(swap.R1, swap.C1, swap.R2, swap.C2, comboIndex: 1)

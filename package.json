@@ -1,14 +1,19 @@
 {
   "name": "com.gamecore.framework",
-  "version": "1.0.0",
+  "version": "0.9.0",
   "displayName": "GameCore Modular Framework",
-  "description": "Lightweight, modular, interface-driven Unity core framework with custom scoped DI, zero-alloc struct EventBus, UniTask async flows, Addressables, and Newtonsoft.Json.",
+  "description": "Lightweight, modular, interface-driven Unity core framework with custom scoped DI, zero-alloc struct EventBus, UniTask async flows, optional Addressables, and Newtonsoft.Json. Requires UniTask (com.cysharp.unitask), installed separately.",
   "unity": "2022.3",
+  "license": "MIT",
   "dependencies": {
-    "com.unity.addressables": "1.21.19",
     "com.unity.nuget.newtonsoft-json": "3.2.1"
   },
   "samples": [
+    {
+      "displayName": "Quick Start (10 minutes)",
+      "description": "Smallest useful setup: one bootstrapper, one injected ITickable service, one struct event and one save file. No prefabs or UI. Start here.",
+      "path": "Samples~/QuickStart"
+    },
     {
       "displayName": "Demo 1 - FPS Arena (Competitive Shooter)",
       "description": "Zero-setup playable FPS Arena vs AI Bots showcasing Round FSM, RecycleOldest Pooling, 3D Spatial Audio, Slow-Mo TimeService, MVP HUD, and Encrypted AutoSave.",
@@ -21,8 +26,18 @@
     },
     {
       "displayName": "Demo 3 - Match-3 Puzzle (100-Level Saga)",
-      "description": "Zero-setup playable Match-3 Puzzle showcasing pure-C# BoardEngine, async Cascade FSM, VirtualScrollView 100-Level Grid bound to ReactiveList, MVP Presenters, and Json/PlayerPrefs/XML Storage.",
+      "description": "Requires Addressables; com.gamecore.security is optional (installing it enables ProtectedInt mirrors and the app-integrity boot check). (Optional sprites are loaded through Addressables; without built Addressables content the demo still runs without those sprites, and Addressables logs errors for the missing sprite keys). Playable Match-3 Puzzle showcasing pure-C# BoardEngine, async Cascade FSM, VirtualScrollView 100-Level Grid bound to ReactiveList, MVP Presenters, and Json/PlayerPrefs/XML Storage.",
       "path": "Samples~/Demo_MatchPuzzle"
+    },
+    {
+      "displayName": "Shader - Instanced Lit (Built-in Render Pipeline)",
+      "description": "GameCore/InstancedLit: minimal lit + rim shader with GPU-instanced _Color, for use with PooledEntityBase.SetTint. Built-in RP only (not URP/HDRP).",
+      "path": "Samples~/Shader_InstancedLit"
+    },
+    {
+      "displayName": "Shader - Instanced Lit (URP)",
+      "description": "GameCore/InstancedLit URP: the same lit + rim shader for the Universal Render Pipeline, with GPU-instanced _BaseColor/_EmissionColor for PooledEntityBase.SetTint. Not SRP Batcher compatible by design; enable GPU Instancing on the material.",
+      "path": "Samples~/Shader_InstancedLit_URP"
     }
   ]
 }

@@ -13,17 +13,20 @@ namespace GameCore.Demo.SurvivorIO
         public readonly Action<UpgradeConfig> OnChosen;
         public readonly Func<List<UpgradeConfig>, List<UpgradeConfig>> OnReroll;
         public readonly SurvivorRunState State;
+        public readonly Action OnCancelledWithoutChoice;
 
         public SurvivorUpgradePopupModel(
             List<UpgradeConfig> choices,
             Action<UpgradeConfig> onChosen,
             Func<List<UpgradeConfig>, List<UpgradeConfig>> onReroll = null,
-            SurvivorRunState state = null)
+            SurvivorRunState state = null,
+            Action onCancelledWithoutChoice = null)
         {
             Choices = choices;
             OnChosen = onChosen;
             OnReroll = onReroll;
             State = state;
+            OnCancelledWithoutChoice = onCancelledWithoutChoice;
         }
     }
 
@@ -51,6 +54,13 @@ namespace GameCore.Demo.SurvivorIO
             {
                 View.OnCardSelected -= HandleCardSelected;
                 View.OnRerollClicked -= HandleReroll;
+            }
+
+            // Safety net: if popup is ever closed/replaced without a card click, release pause lock so gameplay can never soft-lock!
+            if (!_committed)
+            {
+                _committed = true;
+                _currentModel?.OnCancelledWithoutChoice?.Invoke();
             }
         }
 

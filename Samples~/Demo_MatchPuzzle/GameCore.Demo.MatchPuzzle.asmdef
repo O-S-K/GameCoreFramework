@@ -4,7 +4,10 @@
   "references": [
     "GameCore.Core",
     "GameCore.Modules",
-    "UniTask"
+    "GameCore.Security",
+    "UniTask",
+    "Unity.Addressables",
+    "Unity.ResourceManager"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
@@ -13,6 +16,12 @@
   "precompiledReferences": [],
   "autoReferenced": true,
   "defineConstraints": [],
-  "versionDefines": [],
+  "versionDefines": [
+    {
+      "name": "com.gamecore.security",
+      "expression": "",
+      "define": "GAMECORE_SECURITY"
+    }
+  ],
   "noEngineReferences": false
 }

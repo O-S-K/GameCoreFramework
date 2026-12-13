@@ -48,10 +48,25 @@ namespace GameCore.Demo.SurvivorIO
         public RectTransform DamageNumberContainer => _damageNumberContainer;
 
         private bool _listenersBound;
+        private int _lastHp = int.MinValue, _lastMaxHp = int.MinValue;
+        private int _lastLevel = int.MinValue, _lastXp = int.MinValue, _lastXpNext = int.MinValue;
+        private int _lastKills = int.MinValue, _lastWave = int.MinValue, _lastBestKills = int.MinValue, _lastGold = int.MinValue;
+        private bool _lastBossActive;
+        private string _lastBossName;
+        private int _lastBossHp = int.MinValue, _lastBossMaxHp = int.MinValue;
+        private Vector2 _lastHeroBarScreenPos = new Vector2(-99999f, -99999f);
 
         private void Awake()
         {
             BindListeners();
+            EnsureDynamicSubCanvases();
+        }
+
+        private void EnsureDynamicSubCanvases()
+        {
+            // Uses GameCoreFramework's UIViewBase.IsolateDynamicContainer to isolate moving/fading elements
+            IsolateDynamicContainer(_damageNumberContainer);
+            IsolateDynamicContainer(_heroHpBarRoot);
         }
 
         private void BindListeners()
@@ -146,24 +161,55 @@ namespace GameCore.Demo.SurvivorIO
             _bottomHintText = SurvivorUiHelpers.CreateLabel(transform, "HintText", "WASD / Arrows Move  |  Auto-Weapons Active  |  ESC / P Pause & Talent Shop", 15, TextAnchor.LowerRight, new Color(1f, 0.94f, 0.58f, 0.92f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-18f, 16f), new Vector2(720f, 30f), FontStyle.Bold);
 
             BindListeners();
+            EnsureDynamicSubCanvases();
         }
 
-        /// <summary>Backward-compatible summary render method.</summary>
+        /// <summary>Backward-compatible summary render method with per-field dirty checks (0 redundant UI rebuilds).</summary>
         public void RenderHud(int hp, int maxHp, int level, int xp, int xpNext, int kills, int wave, int bestKills, int gold)
         {
-            if (_levelBadgeText != null) _levelBadgeText.text = $"LV. {level}";
-            if (_xpDetailText != null) _xpDetailText.text = $"XP {xp} / {xpNext}   (HP {hp}/{maxHp})";
-            if (_xpFillBar != null) _xpFillBar.fillAmount = xpNext > 0 ? Mathf.Clamp01((float)xp / xpNext) : 0f;
-            if (_waveText != null) _waveText.text = $"WAVE {wave}";
-            if (_killsGoldText != null) _killsGoldText.text = $"KILLS: {kills}  |  GOLD: {gold}  |  BEST: {bestKills}";
-
-            if (_heroHpFill != null)
+            if (level != _lastLevel)
             {
-                float ratio = maxHp > 0 ? Mathf.Clamp01((float)hp / maxHp) : 0f;
-                _heroHpFill.fillAmount = ratio;
-                _heroHpFill.color = ratio > 0.5f ? new Color(0.24f, 0.90f, 0.36f) : (ratio > 0.25f ? new Color(0.98f, 0.78f, 0.16f) : new Color(0.96f, 0.22f, 0.22f));
+                _lastLevel = level;
+                if (_levelBadgeText != null) _levelBadgeText.text = $"LV. {level}";
             }
-            if (_heroHpLabel != null) _heroHpLabel.text = $"{hp}/{maxHp}";
+
+            if (xp != _lastXp || xpNext != _lastXpNext || hp != _lastHp || maxHp != _lastMaxHp)
+            {
+                if (_xpDetailText != null) _xpDetailText.text = $"XP {xp} / {xpNext}   (HP {hp}/{maxHp})";
+                if (xp != _lastXp || xpNext != _lastXpNext)
+                {
+                    if (_xpFillBar != null) _xpFillBar.fillAmount = xpNext > 0 ? Mathf.Clamp01((float)xp / xpNext) : 0f;
+                    _lastXp = xp;
+                    _lastXpNext = xpNext;
+                }
+            }
+
+            if (wave != _lastWave)
+            {
+                _lastWave = wave;
+                if (_waveText != null) _waveText.text = $"WAVE {wave}";
+            }
+
+            if (kills != _lastKills || gold != _lastGold || bestKills != _lastBestKills)
+            {
+                _lastKills = kills;
+                _lastGold = gold;
+                _lastBestKills = bestKills;
+                if (_killsGoldText != null) _killsGoldText.text = $"KILLS: {kills}  |  GOLD: {gold}  |  BEST: {bestKills}";
+            }
+
+            if (hp != _lastHp || maxHp != _lastMaxHp)
+            {
+                _lastHp = hp;
+                _lastMaxHp = maxHp;
+                if (_heroHpFill != null)
+                {
+                    float ratio = maxHp > 0 ? Mathf.Clamp01((float)hp / maxHp) : 0f;
+                    _heroHpFill.fillAmount = ratio;
+                    _heroHpFill.color = ratio > 0.5f ? new Color(0.24f, 0.90f, 0.36f) : (ratio > 0.25f ? new Color(0.98f, 0.78f, 0.16f) : new Color(0.96f, 0.22f, 0.22f));
+                }
+                if (_heroHpLabel != null) _heroHpLabel.text = $"{hp}/{maxHp}";
+            }
         }
 
         public void RenderTimer(float elapsedSeconds)
@@ -174,12 +220,26 @@ namespace GameCore.Demo.SurvivorIO
         public void RenderBoss(bool active, string bossName, int hp, int maxHp)
         {
             if (_bossBarRoot == null) return;
-            if (_bossBarRoot.activeSelf != active) _bossBarRoot.SetActive(active);
+            if (active != _lastBossActive || _bossBarRoot.activeSelf != active)
+            {
+                _lastBossActive = active;
+                _bossBarRoot.SetActive(active);
+            }
             if (!active) return;
 
-            if (_bossNameText != null) _bossNameText.text = string.IsNullOrEmpty(bossName) ? "BOSS" : bossName;
-            if (_bossHpFill != null) _bossHpFill.fillAmount = maxHp > 0 ? Mathf.Clamp01((float)hp / maxHp) : 0f;
-            if (_bossHpText != null) _bossHpText.text = $"{Mathf.Max(0, hp)} / {Mathf.Max(1, maxHp)}";
+            string safeName = string.IsNullOrEmpty(bossName) ? "BOSS" : bossName;
+            if (safeName != _lastBossName)
+            {
+                _lastBossName = safeName;
+                if (_bossNameText != null) _bossNameText.text = safeName;
+            }
+            if (hp != _lastBossHp || maxHp != _lastBossMaxHp)
+            {
+                _lastBossHp = hp;
+                _lastBossMaxHp = maxHp;
+                if (_bossHpFill != null) _bossHpFill.fillAmount = maxHp > 0 ? Mathf.Clamp01((float)hp / maxHp) : 0f;
+                if (_bossHpText != null) _bossHpText.text = $"{Mathf.Max(0, hp)} / {Mathf.Max(1, maxHp)}";
+            }
         }
 
         public void RenderWeapons(SurvivorRunState state)
@@ -237,7 +297,15 @@ namespace GameCore.Demo.SurvivorIO
             if (_heroHpBarRoot.gameObject.activeSelf != visible)
                 _heroHpBarRoot.gameObject.SetActive(visible);
             if (visible)
-                _heroHpBarRoot.position = new Vector3(screenPos.x, screenPos.y, 0f);
+            {
+                float dx = screenPos.x - _lastHeroBarScreenPos.x;
+                float dy = screenPos.y - _lastHeroBarScreenPos.y;
+                if (dx * dx + dy * dy > 0.25f)
+                {
+                    _lastHeroBarScreenPos = new Vector2(screenPos.x, screenPos.y);
+                    _heroHpBarRoot.position = new Vector3(screenPos.x, screenPos.y, 0f);
+                }
+            }
         }
     }
 }

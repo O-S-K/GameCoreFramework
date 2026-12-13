@@ -1,5 +1,8 @@
 using System;
 using GameCore.Kernel;
+#if GAMECORE_SECURITY
+using GameCore.Security;
+#endif
 
 namespace GameCore.Demo.MatchPuzzle
 {
@@ -32,6 +35,8 @@ namespace GameCore.Demo.MatchPuzzle
         public readonly ReactiveValue<int> ShuffleCount = new(3);
         public readonly ReactiveValue<int> ExtraMovesCount = new(2);
         public readonly ReactiveValue<bool> HammerModeActive = new(false);
+        public readonly ReactiveValue<bool> EndlessMode = new(false);
+        public readonly ReactiveValue<bool> AutoPlayActive = new(false);
         public readonly ReactiveValue<string> StatusMessage = new("Swap or drag adjacent gems to match!");
         public readonly ReactiveList<LevelEntryModel> LevelCatalogItems = new(100);
 
@@ -47,6 +52,37 @@ namespace GameCore.Demo.MatchPuzzle
         public int HintC1 = -1;
         public int HintR2 = -1;
         public int HintC2 = -1;
+
+        public bool SecurityTamperDetected;
+
+        private readonly SubscriptionBag _securitySubs = new();
+
+#if GAMECORE_SECURITY
+        // Memory-protected mirrors (defeat GameGuardian / Cheat Engine RAM scanners). Only with com.gamecore.security installed.
+        public ProtectedInt SecureCoins = 150;
+        public ProtectedInt SecureScore = 0;
+        public ProtectedInt SecureMovesLeft = 15;
+
+        public PuzzleSessionState()
+        {
+            _securitySubs.Add(Coins.Subscribe(v => SecureCoins = v, invokeImmediately: true));
+            _securitySubs.Add(Score.Subscribe(v => SecureScore = v, invokeImmediately: true));
+            _securitySubs.Add(MovesLeft.Subscribe(v => SecureMovesLeft = v, invokeImmediately: true));
+        }
+
+        public bool VerifyEconomyIntegrity()
+        {
+            bool intact = SecureCoins.Value == Coins.Value
+                       && SecureScore.Value == Score.Value
+                       && SecureMovesLeft.Value == MovesLeft.Value;
+            if (!intact)
+                SecurityTamperDetected = true;
+            return intact;
+        }
+#else
+        /// <summary>Without com.gamecore.security there are no protected mirrors to compare, so nothing can be detected.</summary>
+        public bool VerifyEconomyIntegrity() => true;
+#endif
 
         public void SyncInventoryFromSave()
         {
@@ -78,6 +114,7 @@ namespace GameCore.Demo.MatchPuzzle
 
         public void Dispose()
         {
+            _securitySubs.Dispose();
             CurrentLevel.Dispose();
             ChapterName.Dispose();
             Score.Dispose();
@@ -93,6 +130,8 @@ namespace GameCore.Demo.MatchPuzzle
             ShuffleCount.Dispose();
             ExtraMovesCount.Dispose();
             HammerModeActive.Dispose();
+            EndlessMode.Dispose();
+            AutoPlayActive.Dispose();
             StatusMessage.Dispose();
             LevelCatalogItems.Dispose();
         }

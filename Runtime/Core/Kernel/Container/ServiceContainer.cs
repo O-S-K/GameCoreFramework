@@ -21,8 +21,11 @@ namespace GameCore.Kernel
     }
 
     /// <summary>
-    /// Lightweight, zero-reflection hierarchical DI container with multi-binding (ResolveAll),
+    /// Lightweight hierarchical DI container with multi-binding (ResolveAll),
     /// startup validation, deterministic priority initialization, and LIFO disposal.
+    /// Factory registrations (RegisterSingleton / RegisterTransient / RegisterInstance) use no reflection at all.
+    /// Auto-wired registrations (Register&lt;T&gt;, Create&lt;T&gt;) reflect over the constructor once per type and cache the result;
+    /// on IL2CPP with Managed Stripping Medium/High, mark those constructors with [UnityEngine.Scripting.Preserve] (see Docs~/IL2CPP.md).
     /// </summary>
     public sealed class ServiceContainer : IServiceScope
     {
@@ -56,6 +59,12 @@ namespace GameCore.Kernel
         private int _nextOrder;
 
         public IReadOnlyList<ServiceContainer> Children => _children;
+
+        /// <summary>
+        /// Increments whenever a registration is added/replaced or the container is disposed.
+        /// Lets callers (e.g. the Core facade) cache resolved singletons and invalidate them safely.
+        /// </summary>
+        public int Version { get; private set; }
 
         public ServiceContainer(TickRunner tickRunner = null, ServiceContainer parent = null)
         {
@@ -284,6 +293,7 @@ namespace GameCore.Kernel
         {
             if (_isDisposed) return;
             _isDisposed = true;
+            Version++;
 
             for (int i = _children.Count - 1; i >= 0; i--)
                 _children[i].Dispose();
@@ -324,6 +334,39 @@ namespace GameCore.Kernel
 
             list.Add(reg);
             _orderedRegistrations.Add(reg);
+            Version++;
+        }
+
+        /// <summary>
+        /// Resolves a service and reports whether the result may be cached by the caller:
+        /// true only for a singleton registered directly in this container (never for transients or parent-scope services).
+        /// </summary>
+        internal bool TryResolveCacheable<T>(out T service, out bool cacheable) where T : class
+        {
+            ThrowIfDisposed();
+            cacheable = false;
+            if (_registrations.TryGetValue(typeof(T), out var list) && list.Count > 0)
+            {
+                var reg = list[list.Count - 1];
+                if (reg.Lifetime == Lifetime.Singleton)
+                {
+                    service = (T)GetOrCreateSingleton(reg);
+                    cacheable = true;
+                    return true;
+                }
+
+                service = (T)reg.Factory(this);
+                return true;
+            }
+
+            if (_parent != null && _parent.TryResolveInternal(typeof(T), out var raw))
+            {
+                service = (T)raw;
+                return true;
+            }
+
+            service = null;
+            return false;
         }
 
         private bool TryResolveInternal(Type type, out object instance)
@@ -398,14 +441,27 @@ namespace GameCore.Kernel
 
         private static readonly Dictionary<Type, Func<IServiceScope, object>> k_AutoWireCache = new(32);
 
+        /// <summary>Same lookup the reflection auto-wire path uses for a constructor parameter; exposed for generated factories.</summary>
+        internal bool TryResolveForInjection(Type type, out object instance) => TryResolveInternal(type, out instance);
+
         private static Func<IServiceScope, object> BuildAutoWireFactory(Type implType)
         {
             if (k_AutoWireCache.TryGetValue(implType, out var cached))
                 return cached;
 
+            // Prefer the factory emitted at compile time by the GameCore source generator: no reflection, IL2CPP-stripping safe.
+            if (GeneratedFactories.TryGet(implType, out var generated))
+            {
+                k_AutoWireCache[implType] = generated;
+                return generated;
+            }
+
             var ctors = implType.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
             if (ctors.Length == 0)
-                throw new InvalidOperationException($"[ServiceContainer] Type '{implType.FullName}' has no public constructor.");
+                throw new InvalidOperationException(
+                    $"[ServiceContainer] Type '{implType.FullName}' has no public constructor. " +
+                    "If this only happens in IL2CPP builds, the constructor was removed by Managed Code Stripping: " +
+                    "add [UnityEngine.Scripting.Preserve] to it, list the type in a link.xml, or register it with an explicit factory (RegisterSingleton).");
 
             // Pick the public constructor with the most parameters (standard DI convention)
             ConstructorInfo bestCtor = ctors[0];

@@ -1,16 +1,12 @@
-using System;
-using System.Collections.Generic;
-using Cysharp.Threading.Tasks;
-using GameCore.Abstractions;
-using GameCore.Kernel;
+using GameCore.Pooling;
 using UnityEngine;
 
 namespace GameCore.Demo.SurvivorIO
 {
     // ===========================
-    // DUMB POOLABLE VISUALS (0 Update() methods!)
+    // DUMB POOLABLE VISUALS (0 Update() methods, powered by PooledEntityBase!)
     // ===========================
-    public sealed class SurvivorEnemyVisual : MonoBehaviour, IPoolable
+    public sealed class SurvivorEnemyVisual : PooledEntityBase
     {
         public EnemyArchetype Archetype;
         public int Hp;
@@ -32,24 +28,9 @@ namespace GameCore.Demo.SurvivorIO
         public uint GenerationId;
         public SurvivorBossTelegraphVisual ActiveTelegraph;
 
-        private Renderer _renderer;
-        private MaterialPropertyBlock _mpb;
-        private static readonly int ColorId = Shader.PropertyToID("_Color");
-        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-
-        public void SetTint(Color color)
+        public override void OnSpawned()
         {
-            if (_renderer == null) _renderer = GetComponentInChildren<Renderer>();
-            if (_renderer == null) return;
-            _mpb ??= new MaterialPropertyBlock();
-            _renderer.GetPropertyBlock(_mpb);
-            _mpb.SetColor(ColorId, color);
-            _mpb.SetColor(BaseColorId, color);
-            _renderer.SetPropertyBlock(_mpb);
-        }
-
-        public void OnSpawned()
-        {
+            base.OnSpawned();
             AiState = 0;
             StateTimer = 0f;
             ActionCooldown = 1.2f;
@@ -60,8 +41,9 @@ namespace GameCore.Demo.SurvivorIO
             ActiveTelegraph = null;
         }
 
-        public void OnDespawned()
+        public override void OnDespawned()
         {
+            base.OnDespawned();
             Hp = 0;
             ActiveTelegraph = null;
             KnockbackVel = Vector3.zero;

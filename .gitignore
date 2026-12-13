@@ -10,13 +10,14 @@ Thumbs.db
 .vs/
 .idea/
 .vscode/
-Library/
-Temp/
-Obj/
-obj/
-Build/
-Builds/
-Logs/
-UserSettings/
-MemoryCaptures/
-Recordings/
+# Unity project folders: anchored to the repo root so package folders such as Editor/Build are NOT ignored
+/Library/
+/Temp/
+/Obj/
+/obj/
+/Build/
+/Builds/
+/Logs/
+/UserSettings/
+/MemoryCaptures/
+/Recordings/

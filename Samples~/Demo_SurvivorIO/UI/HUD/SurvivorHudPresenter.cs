@@ -17,9 +17,10 @@ namespace GameCore.Demo.SurvivorIO
         private readonly IEventBus _bus;
         private readonly IPrefabPoolService _pool;
 
-        private readonly List<SurvivorDamageNumberItem> _activeNumbers = new(64);
+        private readonly SwapBackList<SurvivorDamageNumberItem> _activeNumbers = new(64);
         private SurvivorDamageNumberItem _dmgPrefab;
         private int _lastDisplayedSec = -1;
+        private bool _bossDirty;
 
         public SurvivorHudPresenter(SurvivorRunState state, SurvivorSimulationSystem sim = null, IEventBus bus = null, IPrefabPoolService pool = null)
         {
@@ -31,24 +32,22 @@ namespace GameCore.Demo.SurvivorIO
 
         protected override UniTask OnOpenAsync(object model, CancellationToken ct)
         {
-            void RefreshMain() => View.RenderHud(
+            void FlushMain() => View.RenderHud(
                 _state.Hp.Value, _state.MaxHp.Value,
                 _state.Level.Value, _state.Xp.Value, _state.XpToNext.Value,
                 _state.Kills.Value, _state.Wave.Value,
                 _state.MetaSave.BestKills, _state.MetaSave.TotalGold);
 
-            void RefreshBoss() => View.RenderBoss(
-                _state.BossActive.Value, _state.BossName.Value,
-                _state.BossHp.Value, _state.BossMaxHp.Value);
-
-            Subscriptions.Add(_state.Hp.Subscribe(_ => RefreshMain(), invokeImmediately: true));
-            Subscriptions.Add(_state.MaxHp.Subscribe(_ => RefreshMain()));
-            Subscriptions.Add(_state.Level.Subscribe(_ => RefreshMain()));
-            Subscriptions.Add(_state.Xp.Subscribe(_ => RefreshMain()));
-            Subscriptions.Add(_state.XpToNext.Subscribe(_ => RefreshMain()));
-            Subscriptions.Add(_state.Kills.Subscribe(_ => RefreshMain()));
-            Subscriptions.Add(_state.Wave.Subscribe(_ => RefreshMain()));
-            Subscriptions.Add(_state.MetaRevision.Subscribe(_ => RefreshMain()));
+            // Uses GameCoreFramework's UIPresenterBase.MarkDirty / ConsumeDirty for coalesced ~12Hz HUD updates!
+            Subscriptions.Add(_state.Hp.Subscribe(_ => MarkDirty(immediate: true), invokeImmediately: true));
+            Subscriptions.Add(_state.MaxHp.Subscribe(_ => MarkDirty(immediate: true)));
+            Subscriptions.Add(_state.Level.Subscribe(_ => MarkDirty(immediate: true)));
+            Subscriptions.Add(_state.Wave.Subscribe(_ => MarkDirty(immediate: true)));
+            Subscriptions.Add(_state.Xp.Subscribe(_ => MarkDirty()));
+            Subscriptions.Add(_state.XpToNext.Subscribe(_ => MarkDirty(immediate: true)));
+            Subscriptions.Add(_state.Kills.Subscribe(_ => MarkDirty()));
+            Subscriptions.Add(_state.MetaRevision.Subscribe(_ => MarkDirty()));
+            FlushMain();
 
             Subscriptions.Add(_state.ElapsedSeconds.Subscribe(sec =>
             {
@@ -60,10 +59,14 @@ namespace GameCore.Demo.SurvivorIO
                 }
             }, invokeImmediately: true));
 
-            Subscriptions.Add(_state.BossActive.Subscribe(_ => RefreshBoss(), invokeImmediately: true));
-            Subscriptions.Add(_state.BossHp.Subscribe(_ => RefreshBoss()));
-            Subscriptions.Add(_state.BossMaxHp.Subscribe(_ => RefreshBoss()));
-            Subscriptions.Add(_state.BossName.Subscribe(_ => RefreshBoss()));
+            Subscriptions.Add(_state.BossActive.Subscribe(_ =>
+            {
+                _bossDirty = false;
+                View.RenderBoss(_state.BossActive.Value, _state.BossName.Value, _state.BossHp.Value, _state.BossMaxHp.Value);
+            }, invokeImmediately: true));
+            Subscriptions.Add(_state.BossHp.Subscribe(_ => _bossDirty = true));
+            Subscriptions.Add(_state.BossMaxHp.Subscribe(_ => _bossDirty = true));
+            Subscriptions.Add(_state.BossName.Subscribe(_ => _bossDirty = true));
 
             Subscriptions.Add(_state.WeaponRevision.Subscribe(_ => View.RenderWeapons(_state), invokeImmediately: true));
 
@@ -112,13 +115,26 @@ namespace GameCore.Demo.SurvivorIO
             if (item == null) return;
 
             item.Setup(evt.WorldPosition, evt.Amount, evt.IsCrit, evt.IsPlayerHit, evt.IsHeal);
-            if (!_activeNumbers.Contains(item))
-                _activeNumbers.Add(item);
+            _activeNumbers.Add(item);
         }
 
         private void HandleAfterCameraLateTick(float dt)
         {
             if (View == null || _sim == null) return;
+
+            if (ConsumeDirty(dt, 0.08f))
+            {
+                View.RenderHud(
+                    _state.Hp.Value, _state.MaxHp.Value,
+                    _state.Level.Value, _state.Xp.Value, _state.XpToNext.Value,
+                    _state.Kills.Value, _state.Wave.Value,
+                    _state.MetaSave.BestKills, _state.MetaSave.TotalGold);
+            }
+            if (_bossDirty)
+            {
+                _bossDirty = false;
+                View.RenderBoss(_state.BossActive.Value, _state.BossName.Value, _state.BossHp.Value, _state.BossMaxHp.Value);
+            }
 
             Camera cam = _sim.TopDownCamera;
             if (cam == null) cam = Camera.main;

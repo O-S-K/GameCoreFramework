@@ -60,7 +60,7 @@ namespace GameCore.Demo.SurvivorIO
                     .Install(new PoolingModuleInstaller(_poolCatalog))
                     .Install(new StorageModuleInstaller(encryptionPassphrase: "survivor-demo-key"))
                     .Install(new SceneModuleInstaller(useAddressables: false))
-                    .Install(new UIModuleInstaller(uiCatalog, UIRootConfig.LandscapeOverlay, new CanvasGroupFadeTransition(0.12f)))
+                    .Install(new UIModuleInstaller(uiCatalog, UIRootConfig.LandscapeOverlay, GameCoreRoot.ResolveTransition(new CanvasGroupFadeTransition(0.12f))))
                     .Install(new AudioModuleInstaller(audioLib));
             }
 
@@ -91,6 +91,12 @@ namespace GameCore.Demo.SurvivorIO
                 StorageOptions.Secure("Survivor_Meta", compress: true),
                 ct);
             state.ApplyMetaTalents();
+
+            // Uncap FPS for 10x Horde performance stress benchmarking (VSync OFF, TargetFrameRate = -1)
+            if (Core.TryGet<IPerformanceService>(out var perf))
+                perf.SetAdaptiveGuardEnabled(false);
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
 
             sim.SetupRuntimeScene(ResolveOrBuildRuntimeScene());
 
