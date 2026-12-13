@@ -293,6 +293,19 @@ namespace GameCore.Audio
         // ===========================
         // VOICE HANDLE CONTROL & 3D FOLLOW TRACKING
         // ===========================
+        /// <summary>Debug list of the voices currently playing, for editor tooling. Reuses <paramref name="results"/>.</summary>
+        public void GetActiveVoices(List<AudioVoiceDebugInfo> results)
+        {
+            if (results == null) throw new ArgumentNullException(nameof(results));
+            results.Clear();
+            for (int i = 0; i < _activeVoices.Count; i++)
+            {
+                var v = _activeVoices[i];
+                if (v == null || v.Source == null) continue;
+                results.Add(new AudioVoiceDebugInfo(v.VoiceId, v.ClipId, v.Channel, v.Source, ReferenceEquals(v, _currentMusic)));
+            }
+        }
+
         public bool IsVoiceActive(int voiceId)
         {
             var v = FindVoice(voiceId);

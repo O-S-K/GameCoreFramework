@@ -3,7 +3,8 @@
   "rootNamespace": "GameCore.Editor",
   "references": [
     "GameCore.Core",
-    "GameCore.Modules"
+    "GameCore.Modules",
+    "UniTask"
   ],
   "includePlatforms": [
     "Editor"

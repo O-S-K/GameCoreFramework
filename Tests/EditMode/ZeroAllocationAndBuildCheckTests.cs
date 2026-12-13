@@ -146,6 +146,8 @@ namespace GameCore.Tests
         [TestCase("  _encryptionKey: ", false)]
         [TestCase("  _encryptionKey:", false)]
         [TestCase("  _encryptionKey: ''", false)]
+        [TestCase("  _encryptionPassphrase: installer-secret", true)]
+        [TestCase("  _encryptionPassphrase: ", false)]
         [TestCase("  _encryptSaves: 1\n  _otherField: abc", false)]
         public void SaveKeyBuildCheck_DetectsOnlyNonEmptySerializedKeys(string yamlLine, bool expected)
         {

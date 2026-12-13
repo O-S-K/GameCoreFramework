@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
@@ -11,7 +12,9 @@ namespace GameCore.Editor.Dashboard
         Security = 2,
         Debug = 3,
         UI = 4,
-        Game = 5
+        Game = 5,
+        /// <summary>Settings pages contributed by packages (see GameCoreSettingsAttribute).</summary>
+        Packages = 6
     }
 
     /// <summary>
@@ -31,6 +34,15 @@ namespace GameCore.Editor.Dashboard
         void OnDisable();
         void OnGUI();
         void OnInspectorUpdate();
+    }
+
+    /// <summary>
+    /// Supplies tabs that cannot be created with a parameterless constructor (one tab per settings page, per asset, ...).
+    /// Implement it on a class with a public parameterless constructor; the Hub calls <see cref="CreateTabs"/> on every discovery.
+    /// </summary>
+    public interface IGameCoreDashboardTabProvider
+    {
+        IEnumerable<IGameCoreDashboardTab> CreateTabs();
     }
 
     /// <summary>
@@ -75,7 +87,8 @@ namespace GameCore.Editor.Dashboard
         public static GUIStyle CategoryHeader => _categoryHeader ??= new GUIStyle(EditorStyles.miniBoldLabel)
         {
             fontSize = 10,
-            padding = new RectOffset(8, 6, 8, 2),
+            alignment = TextAnchor.LowerLeft,
+            padding = new RectOffset(10, 6, 0, 4),
             normal = { textColor = EditorGUIUtility.isProSkin ? new Color(0.55f, 0.72f, 0.95f) : new Color(0.15f, 0.35f, 0.65f) }
         };
 

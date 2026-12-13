@@ -2,7 +2,7 @@
 /**
  * GameCore Non-Blocking Skill Router Hook (UserPromptSubmit / PreToolUse).
  * Supports English, accented Vietnamese, and unaccented Vietnamese via NFD normalization.
- * Matches user prompt or file path against all 7 GameCore skills and emits a one-time hint per session.
+ * Matches user prompt or file path against all 8 GameCore skills and emits a one-time hint per session.
  * Never blocks tool execution (always exits 0).
  */
 
@@ -37,6 +37,12 @@ const RULES = [
     reason: "Data table, CSV, Google Sheet, SheetGuard, or balance config detected",
     promptPattern: /\b(csv|google\s*sheet|sheetguard|datatable|balance|config\s*table|bake\s*data|a\/b\s*variant|bang\s*du\s*lieu|bang\s*csv|can\s*bang)\b/i,
     filePattern: /(DataTable|TableSO|\.csv$|SheetGuard)/i,
+  },
+  {
+    skill: "gamecore-editor-tools",
+    reason: "Editor tooling, Hub dashboard page, or settings ScriptableObject detected",
+    promptPattern: /\b(editor\s*tool|editor\s*window|custom\s*editor|dashboard|hub\s*tab|settings\s*page|gamecoresettings|scriptableobject\s*settings|cong\s*cu\s*editor|trang\s*settings|bang\s*settings)\b/i,
+    filePattern: /(Editor\/.*Tab\.cs$|DashboardTab|Settings\.cs$)/i,
   },
   {
     skill: "gamecore-fix-bugs",

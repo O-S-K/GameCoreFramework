@@ -3,6 +3,45 @@
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/). While the version is `0.x`, minor releases may contain breaking changes.
 
+## [Unreleased]
+
+### Added
+- **Module tools in the GameCore Hub** (`GameCore > Dashboard`), each also available as its own dockable window
+  (`GameCore > Storage / Audio / Pooling / UI / Events > ... (Window)`). Every tool is a list + detail layout with search,
+  sortable columns, right-click menus, a status bar and confirmations on destructive actions.
+  - **Setup & Generators**: scene checklist with one-click fixes (GameCoreRoot, UIRoot, EventSystem, bootstrapper, catalogs),
+    catalog creation and assignment, generators for a bootstrapper / save data class / service, companion package install.
+  - **Storage (Save Data)**: browse every `StorageLocation` and PlayerPrefs, see layers (AES, GZip), read and edit saves with
+    Format / 1-Line / Validate / Find, save back with a `.bak`, restore backups, import/export, auto reload on external change.
+    Encrypted saves are decoded with a typed passphrase, the scene's key, or the running game's own key in Play Mode.
+  - **Audio**: sound manager for every `AudioLibrarySO` — channel sidebar, inline editing of every entry field, Edit Mode preview,
+    add selected clips / import folder / drag and drop, mixer binding, problem filter, live mixer and playing voices in Play Mode,
+    and a generator for an id constants class (`SoundId.UiClick = "ui_click"`).
+  - **Pools**: live monitor (fill bars, peak, memory estimate, history graph, spawn test, +10 prewarm, tuning hints that can be
+    applied to the catalog, CSV export) and a catalog editor with inline editing and problem checks.
+  - **UI Views**: catalog manager (layers, prefab settings, unassigned references, scan project for views), live Open / Close
+    with history, and a Create View flow that writes View + Presenter (+ Model), builds the prefab and adds it to the catalog.
+  - **Events**: publish monitor with rates and log, subscriber tree with sticky values, event catalog with "open script",
+    a test publisher with an auto-generated form, and a new-event generator.
+- **`[GameCoreSettings("Group/Page")]`** on a ScriptableObject puts every asset of that type on a Hub page as a card with its
+  inspector embedded (path, Ping, Select, context menu), with a "Create" card for types without an asset and a search that
+  also matches field names. Types sharing a path share a page; the first segment picks the sidebar group, otherwise
+  game types go to GAME and package types to the new PACKAGES group. Games keep their settings classes; GameCore only
+  provides the attribute and the page.
+- `IGameCoreDashboardTabProvider` lets packages contribute tabs that need constructor arguments.
+- Hub sidebar: pin any page to a PINNED group (banner button or right-click), collapsible groups with counts.
+- Debug snapshot APIs for tooling: `EventBus.GetDebugSnapshot`, `PrefabPoolService.GetDebugEntries`,
+  `AudioService.GetActiveVoices`, `StorageService.DecodePayload / EncodePayload / HasEncryptionKey`.
+- `IGameCoreFillTab`, `GameCoreToolWindow` and `GameCoreEditorUI` so other packages can build tools with the same layout.
+
+### Fixed
+- The release-build save-key warning now also covers a passphrase typed into `StorageInstallerBehaviour`
+  (`_encryptionPassphrase`); it only checked `GameCoreRoot` before.
+
+### Changed
+- `GameCore.Editor` now references the `UniTask` assembly.
+- The Hub shortcut is now Ctrl+Alt+G: Ctrl+Shift+G conflicts with Unity 6's "Create Empty Parent".
+
 ## [0.9.0] - 2026-12-12
 
 The version was reset from `1.0.0` to `0.9.0`: the API is still settling and has not shipped in a production title yet.

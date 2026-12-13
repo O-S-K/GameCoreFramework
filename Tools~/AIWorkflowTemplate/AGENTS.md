@@ -40,6 +40,7 @@ Before exploring the repo, read:
 - `gamecore-code-review` — Mandatory pre-done architecture, GC, and test checklist.
 - `gamecore-ui-screen` — Spec/Figma to MVP View/Presenter + UIAnimator + Prefab via Unity MCP.
 - `gamecore-data-table` — CSV / Google Sheets / SheetGuard → Baked `DataTableSO` + validation.
+- `gamecore-editor-tools` — Expose game settings in the GameCore Hub with `[GameCoreSettings]`, or build a custom Hub tab / window.
 - `gamecore-fix-bugs` — Root-cause tracing (`file:line`), impact analysis, fix options, 1 commit per bug.
 - `gamecore-release-check` — Pre-release audit (Prod profile, Security/Obfuz, Performance tiers, depgraph, tests).
 

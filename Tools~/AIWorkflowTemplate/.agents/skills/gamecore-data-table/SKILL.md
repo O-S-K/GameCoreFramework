@@ -6,6 +6,7 @@ description: Design, validate, safely append via SheetGuard (dry-run first), and
 # GameCore Data Table & Baker Pipeline
 
 Use this skill whenever adding or modifying a game balance/config data table.
+For hand-edited settings objects (not row/column data), use `[GameCoreSettings]` instead (skill `gamecore-editor-tools`).
 
 ## Architecture
 - Runtime base: `GameCore.Data.DataTableSO<TKey, TRow>` (`IDataRow<TKey>`, optional `IDataRowValidatable`, `[DataColumn]`).

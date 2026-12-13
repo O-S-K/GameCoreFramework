@@ -104,6 +104,7 @@ namespace GameCore.Pooling
             bucket = new PoolBucket
             {
                 Name = prefab != null ? prefab.name : "Unknown",
+                Prefab = prefab,
                 Group = normalizedGroup,
                 AssetHandle = handle,
                 Pool = pool

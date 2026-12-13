@@ -10,7 +10,7 @@ using UnityEngine;
 namespace GameCore.Editor.Dashboard
 {
     /// <summary>
-    /// Unified Studio Editor Dashboard (Menu: GameCore -> Dashboard (Hub) / Ctrl+Shift+G).
+    /// Unified Studio Editor Dashboard (Menu: GameCore -> Dashboard (Hub) / Ctrl+Alt+G).
     /// Automatically discovers all IGameCoreDashboardTab implementations across all installed
     /// GameCore packages and game assemblies via UnityEditor.TypeCache.
     /// </summary>
@@ -24,8 +24,13 @@ namespace GameCore.Editor.Dashboard
         private string _searchQuery = string.Empty;
         private Vector2 _sidebarScroll;
         private Vector2 _contentScroll;
+        private float _fillPaneWidth = 600f;
+        private IGameCoreDashboardTab _pendingTab;
+        private const string PinnedPrefsKey = "GameCore.Hub.Pinned";
+        private const string CollapsedPrefsPrefix = "GameCore.Hub.Collapsed.";
+        private HashSet<string> _pinned;
 
-        [MenuItem("GameCore/Dashboard (Hub) %#g", false, 0)]
+        [MenuItem("GameCore/Dashboard (Hub) %&g", false, 0)]
         public static void OpenMenu()
         {
             Open(null);
@@ -98,7 +103,8 @@ namespace GameCore.Editor.Dashboard
             var types = TypeCache.GetTypesDerivedFrom<IGameCoreDashboardTab>();
             foreach (var type in types)
             {
-                if (type.IsAbstract || type.IsInterface || type.IsGenericTypeDefinition)
+                // Tabs that need constructor arguments (settings pages, ...) come from an IGameCoreDashboardTabProvider instead.
+                if (type.IsAbstract || type.IsInterface || type.IsGenericTypeDefinition || type.GetConstructor(Type.EmptyTypes) == null)
                     continue;
                 try
                 {
@@ -108,6 +114,25 @@ namespace GameCore.Editor.Dashboard
                 catch (Exception ex)
                 {
                     Debug.LogWarning($"[GameCore Hub] Failed to instantiate tab '{type.FullName}': {ex.Message}");
+                }
+            }
+
+            foreach (var providerType in TypeCache.GetTypesDerivedFrom<IGameCoreDashboardTabProvider>())
+            {
+                if (providerType.IsAbstract || providerType.IsInterface || providerType.GetConstructor(Type.EmptyTypes) == null)
+                    continue;
+                try
+                {
+                    var provider = (IGameCoreDashboardTabProvider)Activator.CreateInstance(providerType);
+                    foreach (IGameCoreDashboardTab tab in provider.CreateTabs())
+                    {
+                        if (tab != null && _tabs.All(t => !string.Equals(t.Id, tab.Id, StringComparison.OrdinalIgnoreCase)))
+                            _tabs.Add(tab);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[GameCore Hub] Tab provider '{providerType.FullName}' failed: {ex.Message}");
                 }
             }
 
@@ -141,6 +166,13 @@ namespace GameCore.Editor.Dashboard
 
         private void OnGUI()
         {
+            if (_pendingTab != null && Event.current.type == EventType.Layout)
+            {
+                IGameCoreDashboardTab next = _pendingTab;
+                _pendingTab = null;
+                if (_tabs.Contains(next)) SetActiveTab(next);
+            }
+
             DrawTopToolbar();
 
             EditorGUILayout.BeginHorizontal();
@@ -168,7 +200,10 @@ namespace GameCore.Editor.Dashboard
             GUILayout.Space(6f);
 
             if (GUILayout.Button("Reload Tabs", EditorStyles.toolbarButton, GUILayout.Width(82f)))
-                DiscoverTabs();
+                {
+                    DiscoverTabs();
+                    GUIUtility.ExitGUI(); // the tab list changed mid-event
+                }
 
             EditorGUILayout.EndHorizontal();
         }
@@ -240,61 +275,153 @@ namespace GameCore.Editor.Dashboard
 
             _sidebarScroll = EditorGUILayout.BeginScrollView(_sidebarScroll);
 
-            GameCoreDashboardCategory? lastCategory = null;
             string filter = _searchQuery?.Trim() ?? string.Empty;
+            bool searching = filter.Length > 0;
+            EnsurePinnedLoaded();
 
+            // PINNED first, then one collapsible group per category with its tab count.
+            var pinned = new List<IGameCoreDashboardTab>();
             for (int i = 0; i < _tabs.Count; i++)
+                if (_pinned.Contains(_tabs[i].Id) && MatchesFilter(_tabs[i], filter)) pinned.Add(_tabs[i]);
+            if (pinned.Count > 0)
             {
-                var tab = _tabs[i];
-                if (!string.IsNullOrEmpty(filter) &&
-                    tab.Title.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0 &&
-                    tab.Category.ToString().IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
-                    continue;
+                bool open = DrawGroupHeader("pinned", "PINNED", pinned.Count, searching);
+                if (open || searching)
+                    for (int i = 0; i < pinned.Count; i++) DrawSidebarRow(pinned[i], true);
+            }
 
-                if (lastCategory != tab.Category)
+            int index = 0;
+            while (index < _tabs.Count)
+            {
+                GameCoreDashboardCategory category = _tabs[index].Category;
+                int end = index;
+                var members = new List<IGameCoreDashboardTab>();
+                while (end < _tabs.Count && _tabs[end].Category == category)
                 {
-                    lastCategory = tab.Category;
-                    EditorGUILayout.LabelField(tab.Category.ToString().ToUpperInvariant(), GameCoreDashboardStyles.CategoryHeader);
+                    if (MatchesFilter(_tabs[end], filter)) members.Add(_tabs[end]);
+                    end++;
                 }
+                index = end;
+                if (members.Count == 0) continue;
 
-                bool selected = ReferenceEquals(_activeTab, tab);
-                Rect rowRect = GUILayoutUtility.GetRect(SidebarWidth - 16f, 26f, GUILayout.ExpandWidth(true));
-                if (selected)
-                {
-                    EditorGUI.DrawRect(rowRect, EditorGUIUtility.isProSkin
-                        ? new Color(0.18f, 0.39f, 0.68f, 0.92f)
-                        : new Color(0.22f, 0.45f, 0.78f, 0.92f));
-                }
-                else if (rowRect.Contains(Event.current.mousePosition))
-                {
-                    EditorGUI.DrawRect(rowRect, new Color(1f, 1f, 1f, 0.06f));
-                }
-
-                if (GUI.Button(rowRect, GUIContent.none, GUIStyle.none))
-                    SetActiveTab(tab);
-
-                string badge = null;
-                try { badge = tab.BadgeText; } catch { }
-
-                float badgeWidth = 0f;
-                if (!string.IsNullOrEmpty(badge))
-                {
-                    var badgeContent = new GUIContent(badge);
-                    badgeWidth = GameCoreDashboardStyles.BadgeStyle.CalcSize(badgeContent).x + 8f;
-                    var badgeRect = new Rect(rowRect.xMax - badgeWidth - 6f, rowRect.y + 5f, badgeWidth, 16f);
-                    EditorGUI.DrawRect(badgeRect, GameCoreDashboardStyles.GetBadgeColor(badge));
-                    var prev = GUI.contentColor;
-                    GUI.contentColor = Color.white;
-                    GUI.Label(badgeRect, badgeContent, GameCoreDashboardStyles.BadgeStyle);
-                    GUI.contentColor = prev;
-                }
-
-                var labelRect = new Rect(rowRect.x + 12f, rowRect.y, rowRect.width - badgeWidth - 20f, rowRect.height);
-                GUI.Label(labelRect, tab.Title, selected ? GameCoreDashboardStyles.SidebarItemSelected : GameCoreDashboardStyles.SidebarItem);
+                bool open = DrawGroupHeader(category.ToString(), category.ToString().ToUpperInvariant(), members.Count, searching);
+                if (!open && !searching) continue;
+                for (int i = 0; i < members.Count; i++) DrawSidebarRow(members[i], false);
             }
 
             EditorGUILayout.EndScrollView();
             EditorGUILayout.EndVertical();
+        }
+
+        private static bool MatchesFilter(IGameCoreDashboardTab tab, string filter)
+        {
+            return string.IsNullOrEmpty(filter) ||
+                   tab.Title.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   tab.Category.ToString().IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>Group header with a fold arrow and a count. Returns whether the group is open.</summary>
+        private bool DrawGroupHeader(string key, string label, int count, bool searching)
+        {
+            string prefsKey = CollapsedPrefsPrefix + key;
+            bool open = !EditorPrefs.GetBool(prefsKey, false);
+            Rect rect = GUILayoutUtility.GetRect(SidebarWidth - 16f, 26f, GUILayout.ExpandWidth(true));
+
+            if (Event.current.type == EventType.Repaint)
+            {
+                if (rect.Contains(Event.current.mousePosition)) EditorGUI.DrawRect(rect, new Color(1f, 1f, 1f, 0.03f));
+                EditorStyles.foldout.Draw(new Rect(rect.x + 6f, rect.y + 9f, 13f, 13f), false, false, open || searching, false);
+            }
+
+            var labelRect = new Rect(rect.x + 12f, rect.y, rect.width - 50f, rect.height);
+            GUI.Label(labelRect, label, GameCoreDashboardStyles.CategoryHeader);
+            var countRect = new Rect(rect.xMax - 40f, rect.y, 32f, rect.height);
+            GUIStyle countStyle = GameCoreDashboardStyles.CategoryHeader;
+            TextAnchor previous = countStyle.alignment;
+            countStyle.alignment = TextAnchor.LowerRight;
+            Color previousColor = GUI.contentColor;
+            GUI.contentColor = new Color(1f, 1f, 1f, 0.6f);
+            GUI.Label(countRect, count.ToString(), countStyle);
+            GUI.contentColor = previousColor;
+            countStyle.alignment = previous;
+
+            if (!searching && Event.current.type == EventType.MouseDown && Event.current.button == 0 && rect.Contains(Event.current.mousePosition))
+            {
+                if (open) EditorPrefs.SetBool(prefsKey, true);
+                else EditorPrefs.DeleteKey(prefsKey);
+                Event.current.Use();
+                Repaint();
+            }
+            return open;
+        }
+
+        private void DrawSidebarRow(IGameCoreDashboardTab tab, bool inPinnedGroup)
+        {
+            bool selected = ReferenceEquals(_activeTab, tab);
+            Rect rowRect = GUILayoutUtility.GetRect(SidebarWidth - 16f, 26f, GUILayout.ExpandWidth(true));
+            if (selected)
+            {
+                EditorGUI.DrawRect(rowRect, EditorGUIUtility.isProSkin
+                    ? new Color(0.18f, 0.39f, 0.68f, 0.92f)
+                    : new Color(0.22f, 0.45f, 0.78f, 0.92f));
+            }
+            else if (rowRect.Contains(Event.current.mousePosition))
+            {
+                EditorGUI.DrawRect(rowRect, new Color(1f, 1f, 1f, 0.06f));
+            }
+
+            if (Event.current.type == EventType.ContextClick && rowRect.Contains(Event.current.mousePosition))
+            {
+                var menu = new GenericMenu();
+                bool isPinned = _pinned.Contains(tab.Id);
+                menu.AddItem(new GUIContent(isPinned ? "Unpin" : "Pin to top"), false, () => TogglePinned(tab));
+                menu.ShowAsContext();
+                Event.current.Use();
+            }
+
+            // Switch on the next Layout pass: changing the tab mid-event would make Layout and Repaint draw
+            // different controls ("Getting control N's position in a group with only N controls").
+            if (GUI.Button(rowRect, GUIContent.none, GUIStyle.none))
+            {
+                _pendingTab = tab;
+                Repaint();
+            }
+
+            string badge = null;
+            try { badge = tab.BadgeText; } catch { }
+
+            float badgeWidth = 0f;
+            if (!string.IsNullOrEmpty(badge))
+            {
+                var badgeContent = new GUIContent(badge);
+                badgeWidth = GameCoreDashboardStyles.BadgeStyle.CalcSize(badgeContent).x + 8f;
+                var badgeRect = new Rect(rowRect.xMax - badgeWidth - 6f, rowRect.y + 5f, badgeWidth, 16f);
+                EditorGUI.DrawRect(badgeRect, GameCoreDashboardStyles.GetBadgeColor(badge));
+                var prev = GUI.contentColor;
+                GUI.contentColor = Color.white;
+                GUI.Label(badgeRect, badgeContent, GameCoreDashboardStyles.BadgeStyle);
+                GUI.contentColor = prev;
+            }
+
+            string title = inPinnedGroup ? tab.Title + "  ·  " + tab.Category : tab.Title;
+            var labelRect = new Rect(rowRect.x + 12f, rowRect.y, rowRect.width - badgeWidth - 20f, rowRect.height);
+            GUI.Label(labelRect, title, selected ? GameCoreDashboardStyles.SidebarItemSelected : GameCoreDashboardStyles.SidebarItem);
+        }
+
+        private void EnsurePinnedLoaded()
+        {
+            if (_pinned != null) return;
+            _pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string id in EditorPrefs.GetString(PinnedPrefsKey, "").Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                _pinned.Add(id);
+        }
+
+        private void TogglePinned(IGameCoreDashboardTab tab)
+        {
+            EnsurePinnedLoaded();
+            if (!_pinned.Remove(tab.Id)) _pinned.Add(tab.Id);
+            EditorPrefs.SetString(PinnedPrefsKey, string.Join("\n", _pinned));
+            Repaint();
         }
 
         private static void DrawVerticalDivider()
@@ -321,6 +448,12 @@ namespace GameCore.Editor.Dashboard
             EditorGUILayout.LabelField($"Category: {_activeTab.Category}  •  Tab ID: {_activeTab.Id}", GameCoreDashboardStyles.MutedLabel);
             EditorGUILayout.EndVertical();
             GUILayout.FlexibleSpace();
+            EnsurePinnedLoaded();
+            GUILayout.BeginVertical();
+            GUILayout.Space(6f);
+            if (GUILayout.Button(_pinned.Contains(_activeTab.Id) ? "Unpin" : "Pin to top", EditorStyles.miniButton, GUILayout.Width(74f)))
+                TogglePinned(_activeTab);
+            GUILayout.EndVertical();
             string badge = null;
             try { badge = _activeTab.BadgeText; } catch { }
             if (!string.IsNullOrEmpty(badge))
@@ -332,18 +465,41 @@ namespace GameCore.Editor.Dashboard
             }
             EditorGUILayout.EndHorizontal();
 
-            _contentScroll = EditorGUILayout.BeginScrollView(_contentScroll, GUILayout.ExpandHeight(true));
-            GUILayout.BeginVertical(new GUIStyle { padding = new RectOffset(8, 12, 4, 12) });
-            try
+            if (_activeTab is IGameCoreFillTab)
             {
-                _activeTab.OnGUI();
+                // The tab owns the whole pane (toolbar, split view, status bar); no outer scroll view, so its lists get a real height.
+                // Measure the real pane width (the sidebar, divider and margins vary with the skin), then leave room for a
+                // vertical scrollbar inside the tab so tables never spill past the pane.
+                Rect probe = GUILayoutUtility.GetRect(0f, 0f, GUILayout.ExpandWidth(true));
+                if (Event.current.type == EventType.Repaint && probe.width > 1f) _fillPaneWidth = probe.width;
+                GameCoreEditorUI.PaneWidth = Mathf.Max(200f, _fillPaneWidth - 14f);
+                GameCoreEditorUI.RepaintHost = Repaint;
+                GUILayout.BeginVertical(GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+                try
+                {
+                    _activeTab.OnGUI();
+                }
+                catch (Exception ex) when (!(ex is ExitGUIException))
+                {
+                    Debug.LogException(ex);
+                }
+                GUILayout.EndVertical();
             }
-            catch (Exception ex)
+            else
             {
-                EditorGUILayout.HelpBox($"Tab '{_activeTab.Title}' threw an exception:\n{ex.Message}", MessageType.Error);
+                _contentScroll = EditorGUILayout.BeginScrollView(_contentScroll, GUILayout.ExpandHeight(true));
+                GUILayout.BeginVertical(new GUIStyle { padding = new RectOffset(8, 12, 4, 12) });
+                try
+                {
+                    _activeTab.OnGUI();
+                }
+                catch (Exception ex)
+                {
+                    EditorGUILayout.HelpBox($"Tab '{_activeTab.Title}' threw an exception:\n{ex.Message}", MessageType.Error);
+                }
+                GUILayout.EndVertical();
+                EditorGUILayout.EndScrollView();
             }
-            GUILayout.EndVertical();
-            EditorGUILayout.EndScrollView();
 
             EditorGUILayout.EndVertical();
         }
