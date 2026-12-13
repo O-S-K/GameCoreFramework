@@ -342,7 +342,7 @@ namespace GameCore.Tests
             var ids = new List<string>();
             foreach (System.Type type in TypeCache.GetTypesDerivedFrom<IGameCoreDashboardTab>())
             {
-                if (type.IsAbstract || type.IsInterface) continue;
+                if (type.IsAbstract || type.IsInterface || type.GetConstructor(System.Type.EmptyTypes) == null) continue;
                 var tab = (IGameCoreDashboardTab)System.Activator.CreateInstance(type);
                 Assert.IsFalse(string.IsNullOrEmpty(tab.Title), type.Name + " has no title");
                 ids.Add(tab.Id);
@@ -354,7 +354,7 @@ namespace GameCore.Tests
         }
 
         /// <summary>Hosts one tab inside a real IMGUI pass and records whether it drew and what it threw.</summary>
-        private sealed class TabProbeWindow : EditorWindow
+        public sealed class ProbeWindowForTests : EditorWindow
         {
             public IGameCoreDashboardTab Tab;
             public int LayoutPasses;
@@ -390,7 +390,7 @@ namespace GameCore.Tests
                 Assert.Ignore("IMGUI windows are not painted with -nographics; run this test with a graphics device.");
 
             var tab = (IGameCoreDashboardTab)System.Activator.CreateInstance(tabType);
-            var window = ScriptableObject.CreateInstance<TabProbeWindow>();
+            var window = ScriptableObject.CreateInstance<ProbeWindowForTests>();
             window.Tab = tab;
             tab.OnEnable();
             window.Show();

@@ -23,6 +23,13 @@ and the project uses [Semantic Versioning](https://semver.org/). While the versi
     with history, and a Create View flow that writes View + Presenter (+ Model), builds the prefab and adds it to the catalog.
   - **Events**: publish monitor with rates and log, subscriber tree with sticky values, event catalog with "open script",
     a test publisher with an auto-generated form, and a new-event generator.
+- **`[GameCoreSettings("Group/Page")]`** on a ScriptableObject puts every asset of that type on a Hub page as a card with its
+  inspector embedded (path, Ping, Select, context menu), with a "Create" card for types without an asset and a search that
+  also matches field names. Types sharing a path share a page; the first segment picks the sidebar group, otherwise
+  game types go to GAME and package types to the new PACKAGES group. Games keep their settings classes; GameCore only
+  provides the attribute and the page.
+- `IGameCoreDashboardTabProvider` lets packages contribute tabs that need constructor arguments.
+- Hub sidebar: pin any page to a PINNED group (banner button or right-click), collapsible groups with counts.
 - Debug snapshot APIs for tooling: `EventBus.GetDebugSnapshot`, `PrefabPoolService.GetDebugEntries`,
   `AudioService.GetActiveVoices`, `StorageService.DecodePayload / EncodePayload / HasEncryptionKey`.
 - `IGameCoreFillTab`, `GameCoreToolWindow` and `GameCoreEditorUI` so other packages can build tools with the same layout.
@@ -33,6 +40,7 @@ and the project uses [Semantic Versioning](https://semver.org/). While the versi
 
 ### Changed
 - `GameCore.Editor` now references the `UniTask` assembly.
+- The Hub shortcut is now Ctrl+Alt+G: Ctrl+Shift+G conflicts with Unity 6's "Create Empty Parent".
 
 ## [0.9.0] - 2026-12-12
 

@@ -54,7 +54,7 @@ Giải thích từng bước nằm trong `Samples~/QuickStart/README.md`. Ba dem
 
 ## Công cụ Editor
 
-Mở `GameCore > Dashboard (Hub)` (Ctrl+Shift+G). Mỗi công cụ cũng mở được thành cửa sổ riêng từ menu `GameCore > <Module> > ... (Window)`.
+Mở `GameCore > Dashboard (Hub)` (Ctrl+Alt+G). Mỗi công cụ cũng mở được thành cửa sổ riêng từ menu `GameCore > <Module> > ... (Window)`.
 
 | Công cụ | Dùng để |
 |---|---|
@@ -64,6 +64,23 @@ Mở `GameCore > Dashboard (Hub)` (Ctrl+Shift+G). Mỗi công cụ cũng mở đ
 | Pools | Theo dõi live từng pool (đang dùng / tổng / đỉnh / bộ nhớ), gợi ý prewarm, sửa `PoolCatalogSO`. |
 | UI Views | Quản lý `UICatalogSO`, mở/đóng view khi chạy game, tạo View + Presenter + prefab trong một bước. |
 | Events | Đếm và log event khi chạy game, xem ai đang subscribe, publish thử, sinh struct event mới. |
+
+### Trang settings của game (`[GameCoreSettings]`)
+
+Không cần viết code Editor cho bảng settings/data của game: gắn attribute lên ScriptableObject, Hub tự dựng trang.
+
+```csharp
+[GameCoreSettings("Game/Quest", Order = 10, DefaultAssetPath = "Assets/_Game/Data/Quest/QuestCardSettings.asset")]
+public sealed class QuestCardSettings : ScriptableObject { ... }
+```
+
+- Mọi class cùng đường dẫn (`"Game/Quest"`) nằm chung một trang; mỗi asset là một thẻ có inspector nhúng, đường dẫn, Ping / Select.
+- Phần đầu đường dẫn chọn nhóm ở thanh bên (Game, Core, UI, Packages…); không ghi nhóm thì class trong `Assets/` vào GAME, class trong package vào PACKAGES.
+- Class chưa có asset hiện thẻ "Create". Ô tìm kiếm của trang tìm cả theo tên field.
+- Chuột phải một trang ở thanh bên (hoặc nút "Pin to top") để ghim lên nhóm PINNED; bấm tiêu đề nhóm để thu gọn.
+- Như mọi ScriptableObject, class phải nằm trong file `.cs` cùng tên.
+
+Code thuộc về game vẫn nằm trong game: GameCore chỉ cung cấp attribute và trang vẽ chung. Package khác có thể thêm trang riêng qua `IGameCoreDashboardTabProvider`.
 
 Save mã hoá: nhập passphrase, bấm **From scene**, hoặc vào Play Mode để công cụ dùng luôn key của game đang chạy.
 Passphrase chỉ được giữ trong phiên Editor hiện tại, không ghi ra đĩa.

@@ -35,5 +35,5 @@ Use `AsyncBootPipeline` for deterministic cold-start loading:
 - **Tier 2 (High-Volume Multi-Threaded Jobs):** `JobTransformBehaviour<TData, TJob>` (`IJobParallelForTransform` + `TransformAccessArray`) or `DataJobUpdateManager<TData, TJob>` (`IJobParallelFor` + `NativeArray<TData>`) for hundreds/thousands of projectiles, gems, enemies, or props. Optional Burst acceleration via `GameCore.Core.Burst`.
 
 ## 5. Studio Dashboard Extensibility (`GameCore Hub`)
-Open via `GameCore -> Dashboard (Hub)` (`Ctrl+Shift+G`).
+Open via `GameCore -> Dashboard (Hub)` (`Ctrl+Alt+G`).
 Any package or game project adds a custom tab by implementing `IGameCoreDashboardTab` in an Editor script — discovered automatically via `TypeCache` with zero central registration edits.
