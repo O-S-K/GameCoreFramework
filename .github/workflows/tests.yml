@@ -17,7 +17,7 @@ jobs:
         testMode: [editmode, playmode]
         addressables: [true, false]
     env:
-      UNITY_VERSION: 6000.0.23f1
+      UNITY_VERSION: 6000.3.26f1
       ADDRESSABLES_VERSION: 2.2.2
     steps:
       - name: Check out package
