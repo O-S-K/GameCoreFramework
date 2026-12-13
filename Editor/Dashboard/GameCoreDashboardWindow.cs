@@ -25,6 +25,7 @@ namespace GameCore.Editor.Dashboard
         private Vector2 _sidebarScroll;
         private Vector2 _contentScroll;
         private float _fillPaneWidth = 600f;
+        private IGameCoreDashboardTab _pendingTab;
 
         [MenuItem("GameCore/Dashboard (Hub) %#g", false, 0)]
         public static void OpenMenu()
@@ -142,6 +143,13 @@ namespace GameCore.Editor.Dashboard
 
         private void OnGUI()
         {
+            if (_pendingTab != null && Event.current.type == EventType.Layout)
+            {
+                IGameCoreDashboardTab next = _pendingTab;
+                _pendingTab = null;
+                if (_tabs.Contains(next)) SetActiveTab(next);
+            }
+
             DrawTopToolbar();
 
             EditorGUILayout.BeginHorizontal();
@@ -169,7 +177,10 @@ namespace GameCore.Editor.Dashboard
             GUILayout.Space(6f);
 
             if (GUILayout.Button("Reload Tabs", EditorStyles.toolbarButton, GUILayout.Width(82f)))
-                DiscoverTabs();
+                {
+                    DiscoverTabs();
+                    GUIUtility.ExitGUI(); // the tab list changed mid-event
+                }
 
             EditorGUILayout.EndHorizontal();
         }
@@ -255,7 +266,9 @@ namespace GameCore.Editor.Dashboard
                 if (lastCategory != tab.Category)
                 {
                     lastCategory = tab.Category;
-                    EditorGUILayout.LabelField(tab.Category.ToString().ToUpperInvariant(), GameCoreDashboardStyles.CategoryHeader);
+                    // A fixed-height rect: LabelField's default 18 px cut the top of the header text off.
+                    Rect headerRect = GUILayoutUtility.GetRect(SidebarWidth - 16f, 26f, GUILayout.ExpandWidth(true));
+                    GUI.Label(headerRect, tab.Category.ToString().ToUpperInvariant(), GameCoreDashboardStyles.CategoryHeader);
                 }
 
                 bool selected = ReferenceEquals(_activeTab, tab);
@@ -271,8 +284,13 @@ namespace GameCore.Editor.Dashboard
                     EditorGUI.DrawRect(rowRect, new Color(1f, 1f, 1f, 0.06f));
                 }
 
+                // Switch on the next Layout pass: changing the tab mid-event would make Layout and Repaint draw
+                // different controls ("Getting control N's position in a group with only N controls").
                 if (GUI.Button(rowRect, GUIContent.none, GUIStyle.none))
-                    SetActiveTab(tab);
+                {
+                    _pendingTab = tab;
+                    Repaint();
+                }
 
                 string badge = null;
                 try { badge = tab.BadgeText; } catch { }

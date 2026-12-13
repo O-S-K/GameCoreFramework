@@ -82,6 +82,18 @@ namespace GameCore.Tests
             Assert.AreEqual("", SaveBrowserLogic.HexDump(null));
         }
 
+        [Test]
+        public void ShortenPathLeft_KeepsTheTailAndCutsAtSeparators()
+        {
+            const string path = @"C:\Users\me\AppData\LocalLow\Company\Game\Saves";
+            System.Func<string, float> oneUnitPerChar = text => text.Length;
+
+            Assert.AreEqual(path, SaveBrowserLogic.ShortenPathLeft(path, oneUnitPerChar, 200f), "fits: unchanged");
+            Assert.AreEqual(@"…\Company\Game\Saves", SaveBrowserLogic.ShortenPathLeft(path, oneUnitPerChar, 22f));
+            Assert.AreEqual(@"…\Saves", SaveBrowserLogic.ShortenPathLeft(path, oneUnitPerChar, 3f), "the last folder is always kept");
+            Assert.AreEqual("", SaveBrowserLogic.ShortenPathLeft(null, oneUnitPerChar, 10f));
+        }
+
         // ------------------------------------------------------------ audio id constants
 
         [TestCase("ui_click", "UiClick")]

@@ -75,7 +75,8 @@ namespace GameCore.Editor.Dashboard
         public static GUIStyle CategoryHeader => _categoryHeader ??= new GUIStyle(EditorStyles.miniBoldLabel)
         {
             fontSize = 10,
-            padding = new RectOffset(8, 6, 8, 2),
+            alignment = TextAnchor.LowerLeft,
+            padding = new RectOffset(10, 6, 0, 4),
             normal = { textColor = EditorGUIUtility.isProSkin ? new Color(0.55f, 0.72f, 0.95f) : new Color(0.15f, 0.35f, 0.65f) }
         };
 

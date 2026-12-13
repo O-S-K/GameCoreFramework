@@ -215,6 +215,27 @@ namespace GameCore.Editor.Storage
         }
 
         /// <summary>
+        /// Shortens a path from the left until it fits <paramref name="maxWidth"/>, cutting at folder separators and
+        /// prefixing "…" (e.g. "…\\DefaultCompany\\MyGame\\Saves"). The last folder is always kept.
+        /// </summary>
+        /// <param name="measure">Returns the rendered width of a string.</param>
+        public static string ShortenPathLeft(string path, Func<string, float> measure, float maxWidth)
+        {
+            if (string.IsNullOrEmpty(path) || measure == null || measure(path) <= maxWidth) return path ?? "";
+
+            int cut = 0;
+            while (true)
+            {
+                int next = path.IndexOfAny(new[] { '\\', '/' }, cut + 1);
+                if (next < 0 || next >= path.Length - 1) break;
+                cut = next;
+                string candidate = "…" + path.Substring(cut);
+                if (measure(candidate) <= maxWidth) return candidate;
+            }
+            return cut > 0 ? "…" + path.Substring(cut) : path;
+        }
+
+        /// <summary>
         /// Folder to open for <paramref name="folder"/>: the folder itself when it exists, otherwise its nearest existing
         /// parent. Never creates anything. Null when no part of the path exists.
         /// </summary>

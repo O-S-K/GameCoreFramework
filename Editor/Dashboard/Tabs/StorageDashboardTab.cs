@@ -47,7 +47,7 @@ namespace GameCore.Editor.Dashboard.Tabs
         private readonly List<Entry> _entries = new List<Entry>();
         private readonly List<Entry> _visible = new List<Entry>();
         private readonly List<string> _chips = new List<string>();
-        private readonly SplitState _split = new SplitState(320f) { MinLeft = 240f, MinRight = 300f };
+        private readonly SplitState _split = new SplitState(340f) { MinLeft = 290f, MinRight = 300f };
         private StorageLocation _location = StorageLocation.PersistentData;
         private string _subFolder = "Saves";
         private string _customRoot = "";
@@ -124,7 +124,7 @@ namespace GameCore.Editor.Dashboard.Tabs
             _autoReload = EditorPrefs.GetBool(K + "AutoReload", true);
             _sortColumn = (SortColumn)Mathf.Clamp(EditorPrefs.GetInt(K + "SortColumn", 0), 0, 2);
             _sortAscending = EditorPrefs.GetBool(K + "SortAscending", true);
-            _split.LeftWidth = _savedSplit = EditorPrefs.GetFloat(K + "Split", 320f);
+            _split.LeftWidth = _savedSplit = EditorPrefs.GetFloat(K + "Split", 340f);
             // The passphrase is kept for this editor session only; it is never written to disk by this tool.
             _passphrase = SessionState.GetString(K + "Passphrase", "");
 
@@ -137,6 +137,20 @@ namespace GameCore.Editor.Dashboard.Tabs
             }
 
             Refresh();
+
+            // The remembered folder is gone (other project, cleared saves) but the scene's save folder is there: show that one.
+            if (_location != StorageLocation.PlayerPrefs && !_folderExists && _hasSceneConfig)
+            {
+                string sceneFolder = SaveFileCodec.ResolveFolder(_sceneConfig.Location, _sceneConfig.SubFolder, _customRoot);
+                if (_sceneConfig.Location == StorageLocation.PlayerPrefs || (sceneFolder != null && Directory.Exists(sceneFolder)))
+                {
+                    _location = _sceneConfig.Location;
+                    _subFolder = _sceneConfig.SubFolder ?? "";
+                    SaveLocationPrefs();
+                    Refresh();
+                }
+            }
+
             string lastId = SessionState.GetString(K + "Selected", "");
             Entry last = string.IsNullOrEmpty(lastId) ? null : FindById(lastId);
             if (last != null)
@@ -326,15 +340,17 @@ namespace GameCore.Editor.Dashboard.Tabs
                     });
             }
 
-            // Resolved path + Open / Copy path
+            // Resolved path: shortened from the left so the folder that matters stays readable; full path in the tooltip.
             string shown = prefs ? PlayerPrefsHint() : (_folder ?? "(invalid path)");
             row = PaddedLine(18f);
-            EditorGUI.SelectableLabel(row, shown, GameCoreEditorUI.RowLabelMuted);
+            GUI.Label(row, new GUIContent(SaveBrowserLogic.ShortenPathLeft(shown, text => GameCoreEditorUI.RowLabelMuted.CalcSize(new GUIContent(text)).x, row.width), shown),
+                GameCoreEditorUI.RowLabelMuted);
+
             row = PaddedLine(20f);
-            Rect copy = GameCoreEditorUI.TakeRight(ref row, 72f);
-            Rect open = GameCoreEditorUI.TakeRight(ref row, 48f);
-            if (!prefs && !_folderExists)
-                GUI.Label(row, new GUIContent("Folder does not exist yet", "It is created the first time the game saves here. \"Open\" shows the nearest existing parent."), GameCoreEditorUI.RowLabelMuted);
+            Rect open = GameCoreEditorUI.TakeLeft(ref row, 52f);
+            row.xMin += 3f;
+            Rect copy = GameCoreEditorUI.TakeLeft(ref row, 74f);
+            row.xMin += 6f;
             using (new EditorGUI.DisabledScope(prefs || _folder == null))
             {
                 if (GUI.Button(open, new GUIContent("Open", prefs ? "PlayerPrefs is not a folder." : "Show this folder in the file browser."), EditorStyles.miniButton))
@@ -344,29 +360,57 @@ namespace GameCore.Editor.Dashboard.Tabs
                     else if (!_folderExists) SetStatus("The folder does not exist yet; opened " + opened, MessageType.None);
                 }
             }
-            if (GUI.Button(copy, "Copy path", EditorStyles.miniButton))
+            if (GUI.Button(copy, new GUIContent("Copy path", "Copy the full path to the clipboard."), EditorStyles.miniButton))
             {
                 EditorGUIUtility.systemCopyBuffer = shown;
                 SetStatus("Path copied.", MessageType.None);
             }
+            if (!prefs && !_folderExists)
+            {
+                GUI.Label(row, new GUIContent("", "This folder is created the first time the game saves here."));
+                GameCoreEditorUI.Pill(row, "NOT CREATED YET", GameCoreEditorUI.Warn);
+            }
 
-            // Scene config hint
+            // What the open scene saves to, with one click to browse it.
             if (_hasSceneConfig)
             {
-                row = PaddedLine(20f);
-                Rect use = GameCoreEditorUI.TakeRight(ref row, 40f);
-                string hint = "Scene: " + _sceneConfig.Location + " / \"" + _sceneConfig.SubFolder + "\"" +
-                              (_sceneConfig.Encrypt ? ", encrypted" : ", not encrypted") + (_sceneConfig.Compress ? ", compressed" : "");
-                GUI.Label(row, new GUIContent(hint, hint + "\nFrom " + _sceneConfig.Source + "."), GameCoreEditorUI.RowLabelMuted);
                 bool same = _location == _sceneConfig.Location && string.Equals(_subFolder ?? "", _sceneConfig.SubFolder ?? "", StringComparison.OrdinalIgnoreCase);
+                GUILayout.Space(3f);
+                Rect box = PaddedLine(40f);
+                if (Event.current.type == EventType.Repaint)
+                {
+                    EditorGUI.DrawRect(box, EditorGUIUtility.isProSkin ? new Color(1f, 1f, 1f, 0.05f) : new Color(0f, 0f, 0f, 0.06f));
+                    EditorGUI.DrawRect(new Rect(box.x, box.y, 2f, box.height), same ? GameCoreEditorUI.Good : GameCoreEditorUI.Accent);
+                }
+                box = GameCoreEditorUI.Inset(box, 6f, 3f);
+                Rect button = GameCoreEditorUI.TakeRight(ref box, 62f);
+                var top = new Rect(box.x, box.y, box.width, 16f);
+                var bottom = new Rect(box.x, box.y + 17f, box.width, 17f);
+
+                string target = _sceneConfig.Location + " / " + (string.IsNullOrEmpty(_sceneConfig.SubFolder) ? "(root)" : _sceneConfig.SubFolder);
+                string tooltip = "The " + _sceneConfig.Source + " in the open scene saves to " + target + ".";
+                // Line 1: caption + layer tags. Line 2: the folder, with the whole line to itself so it is not cut short.
+                string caption = same ? "This scene's saves" : "This scene saves to";
+                Rect captionRect = GameCoreEditorUI.TakeLeft(ref top, GameCoreEditorUI.RowLabelMuted.CalcSize(new GUIContent(caption)).x + 6f);
+                GUI.Label(captionRect, new GUIContent(caption, tooltip), GameCoreEditorUI.RowLabelMuted);
+                if (_sceneConfig.Encrypt)
+                {
+                    GameCoreEditorUI.Pill(top, "AES", GameCoreEditorUI.Accent);
+                    top.xMin += GameCoreEditorUI.PillWidth("AES");
+                }
+                if (_sceneConfig.Compress) GameCoreEditorUI.Pill(top, "GZIP", GameCoreEditorUI.Neutral);
+                GUI.Label(bottom, new GUIContent(target, tooltip), EditorStyles.boldLabel);
+
                 using (new EditorGUI.DisabledScope(same))
                 {
-                    if (GUI.Button(use, new GUIContent("Use", same ? "Already browsing the scene's save folder." : "Browse the folder this scene saves to."), EditorStyles.miniButton))
+                    var buttonRect = new Rect(button.x + 4f, button.y + 7f, button.width - 4f, 20f);
+                    if (GUI.Button(buttonRect, new GUIContent(same ? "Shown" : "Browse", same ? "Already browsing the scene's save folder." : "Show the folder this scene saves to."), EditorStyles.miniButton))
                     {
                         SceneStorageConfig cfg = _sceneConfig;
                         Defer(() => ChangeLocation(cfg.Location, cfg.SubFolder, _customRoot));
                     }
                 }
+                GUILayout.Space(3f);
             }
 
             DrawChips(_split.LeftWidth - 8f);
