@@ -50,6 +50,29 @@ namespace GameCore.Kernel
     /// <summary>
     /// Typed, struct-based EventBus with reusable snapshot buffers (zero allocation on Publish) and optional sticky replay.
     /// </summary>
+    /// <summary>One event type as seen by <see cref="EventBus.GetDebugSnapshot"/>.</summary>
+    public readonly struct EventChannelDebugInfo
+    {
+        public readonly Type EventType;
+        /// <summary>Sync handlers first (<see cref="SyncCount"/> of them), then async handlers.</summary>
+        public readonly Delegate[] Handlers;
+        public readonly int SyncCount;
+        public readonly bool HasLast;
+        /// <summary>Boxed last sticky event, or null.</summary>
+        public readonly object LastEvent;
+
+        public int AsyncCount => Handlers.Length - SyncCount;
+
+        public EventChannelDebugInfo(Type eventType, Delegate[] handlers, int syncCount, bool hasLast, object lastEvent)
+        {
+            EventType = eventType;
+            Handlers = handlers;
+            SyncCount = syncCount;
+            HasLast = hasLast;
+            LastEvent = lastEvent;
+        }
+    }
+
     public sealed class EventBus : IEventBus
     {
         private interface IChannel
@@ -58,6 +81,7 @@ namespace GameCore.Kernel
             void Clear();
             void MarkSyncDirty();
             void MarkAsyncDirty();
+            EventChannelDebugInfo GetDebugInfo();
         }
 
         private sealed class Channel<T> : IChannel where T : struct, IEvent
@@ -109,6 +133,14 @@ namespace GameCore.Kernel
             {
                 _hasLast = false;
                 _lastEvent = default;
+            }
+
+            public EventChannelDebugInfo GetDebugInfo()
+            {
+                var handlers = new Delegate[_syncHandlers.Count + _asyncHandlers.Count];
+                for (int i = 0; i < _syncHandlers.Count; i++) handlers[i] = _syncHandlers[i];
+                for (int i = 0; i < _asyncHandlers.Count; i++) handlers[_syncHandlers.Count + i] = _asyncHandlers[i];
+                return new EventChannelDebugInfo(typeof(T), handlers, _syncHandlers.Count, _hasLast, _hasLast ? (object)_lastEvent : null);
             }
 
             public void PublishSync(in T evt, bool sticky)
@@ -317,6 +349,18 @@ namespace GameCore.Kernel
         {
             foreach (var ch in _channels.Values)
                 ch.ClearLast();
+        }
+
+        /// <summary>
+        /// Debug snapshot of every event type that has (or had) a subscriber or a sticky value: who listens and the last sticky event.
+        /// Allocates; meant for editor tooling and diagnostics, not gameplay code.
+        /// </summary>
+        public void GetDebugSnapshot(List<EventChannelDebugInfo> results)
+        {
+            if (results == null) throw new ArgumentNullException(nameof(results));
+            results.Clear();
+            foreach (var ch in _channels.Values)
+                results.Add(ch.GetDebugInfo());
         }
 
         public void Dispose()

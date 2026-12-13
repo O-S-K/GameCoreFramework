@@ -24,6 +24,7 @@ namespace GameCore.Editor.Dashboard
         private string _searchQuery = string.Empty;
         private Vector2 _sidebarScroll;
         private Vector2 _contentScroll;
+        private float _fillPaneWidth = 600f;
 
         [MenuItem("GameCore/Dashboard (Hub) %#g", false, 0)]
         public static void OpenMenu()
@@ -332,18 +333,41 @@ namespace GameCore.Editor.Dashboard
             }
             EditorGUILayout.EndHorizontal();
 
-            _contentScroll = EditorGUILayout.BeginScrollView(_contentScroll, GUILayout.ExpandHeight(true));
-            GUILayout.BeginVertical(new GUIStyle { padding = new RectOffset(8, 12, 4, 12) });
-            try
+            if (_activeTab is IGameCoreFillTab)
             {
-                _activeTab.OnGUI();
+                // The tab owns the whole pane (toolbar, split view, status bar); no outer scroll view, so its lists get a real height.
+                // Measure the real pane width (the sidebar, divider and margins vary with the skin), then leave room for a
+                // vertical scrollbar inside the tab so tables never spill past the pane.
+                Rect probe = GUILayoutUtility.GetRect(0f, 0f, GUILayout.ExpandWidth(true));
+                if (Event.current.type == EventType.Repaint && probe.width > 1f) _fillPaneWidth = probe.width;
+                GameCoreEditorUI.PaneWidth = Mathf.Max(200f, _fillPaneWidth - 14f);
+                GameCoreEditorUI.RepaintHost = Repaint;
+                GUILayout.BeginVertical(GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+                try
+                {
+                    _activeTab.OnGUI();
+                }
+                catch (Exception ex) when (!(ex is ExitGUIException))
+                {
+                    Debug.LogException(ex);
+                }
+                GUILayout.EndVertical();
             }
-            catch (Exception ex)
+            else
             {
-                EditorGUILayout.HelpBox($"Tab '{_activeTab.Title}' threw an exception:\n{ex.Message}", MessageType.Error);
+                _contentScroll = EditorGUILayout.BeginScrollView(_contentScroll, GUILayout.ExpandHeight(true));
+                GUILayout.BeginVertical(new GUIStyle { padding = new RectOffset(8, 12, 4, 12) });
+                try
+                {
+                    _activeTab.OnGUI();
+                }
+                catch (Exception ex)
+                {
+                    EditorGUILayout.HelpBox($"Tab '{_activeTab.Title}' threw an exception:\n{ex.Message}", MessageType.Error);
+                }
+                GUILayout.EndVertical();
+                EditorGUILayout.EndScrollView();
             }
-            GUILayout.EndVertical();
-            EditorGUILayout.EndScrollView();
 
             EditorGUILayout.EndVertical();
         }

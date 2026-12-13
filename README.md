@@ -54,17 +54,18 @@ Giải thích từng bước nằm trong `Samples~/QuickStart/README.md`. Ba dem
 
 ## Công cụ Editor
 
-Mở `GameCore > Dashboard (Hub)` (Ctrl+Shift+G). Mỗi module có một tab:
+Mở `GameCore > Dashboard (Hub)` (Ctrl+Shift+G). Mỗi công cụ cũng mở được thành cửa sổ riêng từ menu `GameCore > <Module> > ... (Window)`.
 
-| Tab | Dùng để |
+| Công cụ | Dùng để |
 |---|---|
-| Storage (Save Data) | Xem save nằm ở thư mục nào, mở thư mục, đọc và sửa file save (tự giải mã + giải nén), xoá save, xoá PlayerPrefs. Không cần vào Play Mode. |
-| Audio | Duyệt `AudioLibrarySO`, nghe thử clip ngay trong Editor, thêm nhanh clip đang chọn, chỉnh volume/mute khi đang chạy game. |
-| Pools | Xem số instance đang dùng / tổng / đỉnh của từng pool khi đang chạy, kiểm tra `PoolCatalogSO`. |
-| UI Views | Mở/đóng view khi đang chạy, kiểm tra `UICatalogSO`, tạo cặp script `<Tên>View` + `<Tên>Presenter`. |
-| Events | Đếm số lần mỗi event được publish khi đang chạy, liệt kê mọi struct `IEvent` trong project. |
+| Setup & Generators | Checklist scene kèm nút sửa một chạm, tạo và gán catalog, sinh Bootstrapper / Save data / Service, cài package đi kèm. |
+| Storage (Save Data) | Xem save nằm ở đâu, đọc và sửa save (tự giải mã + giải nén), Format / Validate / Find, khôi phục `.bak`, xoá save và PlayerPrefs. |
+| Audio | Quản lý mọi `AudioLibrarySO`: sửa từng entry, nghe thử trong Editor, thêm clip hàng loạt, gán mixer, mixer live khi chạy game, sinh hằng số id. |
+| Pools | Theo dõi live từng pool (đang dùng / tổng / đỉnh / bộ nhớ), gợi ý prewarm, sửa `PoolCatalogSO`. |
+| UI Views | Quản lý `UICatalogSO`, mở/đóng view khi chạy game, tạo View + Presenter + prefab trong một bước. |
+| Events | Đếm và log event khi chạy game, xem ai đang subscribe, publish thử, sinh struct event mới. |
 
-Save mã hoá cần passphrase: bấm **From scene** để lấy key đang gõ trong `GameCoreRoot`, hoặc nhập key mà `ISaveKeyProvider` của game trả về.
+Save mã hoá: nhập passphrase, bấm **From scene**, hoặc vào Play Mode để công cụ dùng luôn key của game đang chạy.
 Passphrase chỉ được giữ trong phiên Editor hiện tại, không ghi ra đĩa.
 
 ## 4 Assemblies gọn gàng

@@ -28,6 +28,7 @@ namespace GameCore.Pooling
         private sealed class PoolBucket : IDisposable
         {
             public string Name;
+            public GameObject Prefab;
             public string Group;
             public int PeakActiveCount;
             public AssetHandle<GameObject> AssetHandle;
@@ -187,6 +188,34 @@ namespace GameCore.Pooling
             }
             stats = default;
             return false;
+        }
+
+        /// <summary>
+        /// Debug view of every pool with its prefab, for editor tooling (pool monitor). Allocates.
+        /// </summary>
+        public void GetDebugEntries(List<PoolDebugEntry> results)
+        {
+            if (results == null) throw new ArgumentNullException(nameof(results));
+            results.Clear();
+            var unique = new HashSet<PoolBucket>();
+
+            foreach (var kv in _bucketsByKey)
+            {
+                if (kv.Value != null && unique.Add(kv.Value))
+                    results.Add(ToDebugEntry(!string.IsNullOrEmpty(kv.Key) ? kv.Key : kv.Value.Name, kv.Value.Prefab, kv.Value));
+            }
+
+            foreach (var kv in _bucketsByPrefab)
+            {
+                if (kv.Value != null && unique.Add(kv.Value))
+                    results.Add(ToDebugEntry(!string.IsNullOrEmpty(kv.Value.Name) ? kv.Value.Name : "<Prefab>", kv.Key, kv.Value));
+            }
+        }
+
+        private static PoolDebugEntry ToDebugEntry(string name, GameObject prefab, PoolBucket bucket)
+        {
+            return new PoolDebugEntry(name, bucket.Group, prefab, bucket.Pool.ActiveCount, bucket.Pool.InactiveCount,
+                bucket.PeakActiveCount, bucket.Pool.MaxCapacity);
         }
 
         public IReadOnlyList<PoolEntryStats> GetAllStats()

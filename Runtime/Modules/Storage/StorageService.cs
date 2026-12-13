@@ -221,6 +221,33 @@ namespace GameCore.Storage
             return ResolveBackend(opt.Location).ListKeys(opt);
         }
 
+        /// <summary>
+        /// Removes the encryption and/or compression layer from a raw save payload using this service's own key.
+        /// Lets tooling (save browser) read a save while the game runs without being handed the passphrase.
+        /// Throws when the payload cannot be decrypted or decompressed.
+        /// </summary>
+        public byte[] DecodePayload(byte[] payload, bool encrypted, bool compressed)
+        {
+            if (payload == null) throw new ArgumentNullException(nameof(payload));
+            byte[] bytes = payload;
+            if (encrypted) bytes = _encryptor.Decrypt(bytes);
+            if (compressed) bytes = _compressor.Decompress(bytes);
+            return bytes;
+        }
+
+        /// <summary>Inverse of <see cref="DecodePayload"/>: compresses and/or encrypts plain bytes with this service's own key.</summary>
+        public byte[] EncodePayload(byte[] plainBytes, bool encrypt, bool compress)
+        {
+            if (plainBytes == null) throw new ArgumentNullException(nameof(plainBytes));
+            byte[] bytes = plainBytes;
+            if (compress) bytes = _compressor.Compress(bytes);
+            if (encrypt) bytes = _encryptor.Encrypt(bytes);
+            return bytes;
+        }
+
+        /// <summary>True when this service was created with a real encryptor (a passphrase was supplied).</summary>
+        public bool HasEncryptionKey => !(_encryptor is NoOpEncryptor);
+
         public byte[] ExportRawBytes(string key, StorageOptions? options = null)
         {
             var opt = NormalizeOptionsForPlatform(options ?? DefaultOptions);

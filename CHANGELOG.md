@@ -6,16 +6,26 @@ and the project uses [Semantic Versioning](https://semver.org/). While the versi
 ## [Unreleased]
 
 ### Added
-- **Editor tabs in the GameCore Hub** (`GameCore > Dashboard`, also reachable from `GameCore > Storage / Audio / Pooling / UI / Events`):
-  - **Storage (Save Data)**: shows the folder each `StorageLocation` resolves to, lists save files and PlayerPrefs saves,
-    decrypts and decompresses a selected save (layers are detected from the file itself), and lets you edit it and write it back
-    with a `.bak` copy. Works outside Play Mode. Includes delete, delete-all and clear-PlayerPrefs, each behind a confirmation.
-  - **Audio**: `AudioLibrarySO` browser with clip preview in Edit Mode, "add selected clips", a checker for ids that cannot play,
-    and live master/channel volume and mute while playing.
-  - **Pools**: live active / total / peak counts per pool, and a `PoolCatalogSO` checker with "add selected prefabs".
-  - **UI Views**: live view list with Open / Close, a `UICatalogSO` checker with "add selected view prefabs",
-    and a generator that writes a `<Name>View` + `<Name>Presenter` script pair.
-  - **Events**: per-type publish counter and recent-event log while playing, plus a searchable list of every `IEvent` struct.
+- **Module tools in the GameCore Hub** (`GameCore > Dashboard`), each also available as its own dockable window
+  (`GameCore > Storage / Audio / Pooling / UI / Events > ... (Window)`). Every tool is a list + detail layout with search,
+  sortable columns, right-click menus, a status bar and confirmations on destructive actions.
+  - **Setup & Generators**: scene checklist with one-click fixes (GameCoreRoot, UIRoot, EventSystem, bootstrapper, catalogs),
+    catalog creation and assignment, generators for a bootstrapper / save data class / service, companion package install.
+  - **Storage (Save Data)**: browse every `StorageLocation` and PlayerPrefs, see layers (AES, GZip), read and edit saves with
+    Format / 1-Line / Validate / Find, save back with a `.bak`, restore backups, import/export, auto reload on external change.
+    Encrypted saves are decoded with a typed passphrase, the scene's key, or the running game's own key in Play Mode.
+  - **Audio**: sound manager for every `AudioLibrarySO` — channel sidebar, inline editing of every entry field, Edit Mode preview,
+    add selected clips / import folder / drag and drop, mixer binding, problem filter, live mixer and playing voices in Play Mode,
+    and a generator for an id constants class (`SoundId.UiClick = "ui_click"`).
+  - **Pools**: live monitor (fill bars, peak, memory estimate, history graph, spawn test, +10 prewarm, tuning hints that can be
+    applied to the catalog, CSV export) and a catalog editor with inline editing and problem checks.
+  - **UI Views**: catalog manager (layers, prefab settings, unassigned references, scan project for views), live Open / Close
+    with history, and a Create View flow that writes View + Presenter (+ Model), builds the prefab and adds it to the catalog.
+  - **Events**: publish monitor with rates and log, subscriber tree with sticky values, event catalog with "open script",
+    a test publisher with an auto-generated form, and a new-event generator.
+- Debug snapshot APIs for tooling: `EventBus.GetDebugSnapshot`, `PrefabPoolService.GetDebugEntries`,
+  `AudioService.GetActiveVoices`, `StorageService.DecodePayload / EncodePayload / HasEncryptionKey`.
+- `IGameCoreFillTab`, `GameCoreToolWindow` and `GameCoreEditorUI` so other packages can build tools with the same layout.
 
 ### Fixed
 - The release-build save-key warning now also covers a passphrase typed into `StorageInstallerBehaviour`

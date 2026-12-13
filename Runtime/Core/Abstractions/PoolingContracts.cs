@@ -39,6 +39,33 @@ namespace GameCore.Abstractions
         }
     }
 
+    /// <summary>One pool as reported by PrefabPoolService.GetDebugEntries (editor tooling).</summary>
+    public readonly struct PoolDebugEntry
+    {
+        public readonly string Name;
+        public readonly string Group;
+        /// <summary>Source prefab; null when the pool was created from an asset key that has not resolved to a prefab.</summary>
+        public readonly GameObject Prefab;
+        public readonly int ActiveCount;
+        public readonly int InactiveCount;
+        public readonly int PeakActiveCount;
+        /// <summary>0 = unlimited.</summary>
+        public readonly int MaxCapacity;
+
+        public int TotalCount => ActiveCount + InactiveCount;
+
+        public PoolDebugEntry(string name, string group, GameObject prefab, int activeCount, int inactiveCount, int peakActiveCount, int maxCapacity)
+        {
+            Name = name;
+            Group = group;
+            Prefab = prefab;
+            ActiveCount = activeCount;
+            InactiveCount = inactiveCount;
+            PeakActiveCount = peakActiveCount;
+            MaxCapacity = maxCapacity;
+        }
+    }
+
     public readonly struct PoolEntryStats
     {
         public readonly string Name;

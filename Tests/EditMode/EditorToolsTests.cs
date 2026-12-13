@@ -278,6 +278,61 @@ namespace GameCore.Tests
             StringAssert.Contains("_ui.Close<ShopView>()", presenter);
         }
 
+        // ------------------------------------------------------------ setup generators
+
+        [TestCase("score service", "Scoreservice")]
+        [TestCase("ScoreService", "ScoreService")]
+        [TestCase("3d", null)]
+        [TestCase("", null)]
+        public void MakeClassName_KeepsIdentifierCharactersOnly(string raw, string expected)
+        {
+            Assert.AreEqual(expected, SetupDashboardTab.MakeClassName(raw));
+        }
+
+        [TestCase("My Cool Game!", "MyCoolGame")]
+        [TestCase("2048", "Game")]
+        [TestCase("", "Game")]
+        public void MakeDefaultNamespace_BuildsAValidNamespace(string product, string expected)
+        {
+            Assert.AreEqual(expected, SetupDashboardTab.MakeDefaultNamespace(product));
+        }
+
+        [Test]
+        public void GeneratedBootstrapper_OverridesTheRealHooks()
+        {
+            string source = SetupDashboardTab.BuildBootstrapperSource("GameBootstrapper", "My.Game");
+
+            StringAssert.Contains("namespace My.Game", source);
+            StringAssert.Contains("public sealed class GameBootstrapper : AppBootstrapper", source);
+            StringAssert.Contains("protected override void ConfigureRoot(ServiceContainer container)", source);
+            StringAssert.Contains("protected override UniTask OnBootCompletedAsync(IServiceScope root, CancellationToken ct)", source);
+            Assert.AreEqual(Count(source, '{'), Count(source, '}'), "unbalanced braces");
+        }
+
+        [Test]
+        public void GeneratedSaveData_AndService_AreWellFormed()
+        {
+            string save = SetupDashboardTab.BuildSaveDataSource("PlayerSave", "");
+            StringAssert.DoesNotContain("namespace", save);
+            StringAssert.Contains("public const string Key = \"player_save\";", save);
+            Assert.AreEqual(Count(save, '{'), Count(save, '}'));
+
+            string ticking = SetupDashboardTab.BuildServiceSource("ScoreService", "My.Game", ticks: true);
+            StringAssert.Contains("public sealed class ScoreService : ITickable", ticking);
+            StringAssert.Contains("public void Tick(float deltaTime)", ticking);
+            Assert.AreEqual(Count(ticking, '{'), Count(ticking, '}'));
+
+            string plain = SetupDashboardTab.BuildServiceSource("ScoreService", "My.Game", ticks: false);
+            StringAssert.DoesNotContain("ITickable", plain);
+        }
+
+        private static int Count(string text, char c)
+        {
+            int n = 0;
+            foreach (char x in text) if (x == c) n++;
+            return n;
+        }
+
         // ------------------------------------------------------------ dashboard
 
         [Test]
@@ -295,7 +350,7 @@ namespace GameCore.Tests
 
             CollectionAssert.AllItemsAreUnique(ids);
             CollectionAssert.IsSubsetOf(
-                new[] { "core.storage", "core.audio", "core.pool", "core.ui", "core.events" }, ids);
+                new[] { "core.setup", "core.storage", "core.audio", "core.pool", "core.ui", "core.events" }, ids);
         }
 
         /// <summary>Hosts one tab inside a real IMGUI pass and records whether it drew and what it threw.</summary>
@@ -328,7 +383,7 @@ namespace GameCore.Tests
         /// </summary>
         [UnityTest]
         public IEnumerator EveryModuleTab_DrawsInsideARealGuiPass(
-            [Values(typeof(StorageDashboardTab), typeof(AudioDashboardTab), typeof(PoolDashboardTab), typeof(UIDashboardTab), typeof(EventsDashboardTab))]
+            [Values(typeof(SetupDashboardTab), typeof(StorageDashboardTab), typeof(AudioDashboardTab), typeof(PoolDashboardTab), typeof(UIDashboardTab), typeof(EventsDashboardTab))]
             System.Type tabType)
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
