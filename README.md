@@ -2,7 +2,7 @@
 
 Gọn nhẹ, dễ dùng ngay sau 1 phút (`Core.*` + `GameCoreRoot` + `container.Register<T>()`), đồng thời đủ sạch & mạnh để mở rộng cho **game lớn, nhiều dự án Unity (2022.3 / Unity 6+)**.
 
-👉 **Bắt đầu ngay trong 1 phút**: xem [CHEATSHEET.md](CHEATSHEET.md) · **Hướng dẫn cho AI Agent**: xem [SKILL.md](SKILL.md)
+👉 **Bắt đầu ngay trong 1 phút**: xem [CHEATSHEET.md](CHEATSHEET.md) · **Hướng dẫn cho AI Agent**: xem [SKILL.md](SKILL.md) · **Các package đi kèm (Debug, Security, UI Animation, UI Particle, Tutorial)**: xem [PACKAGES.md](PACKAGES.md)
 
 ## Requirements
 - Unity `2022.3+` / `Unity 6`
@@ -23,7 +23,7 @@ Thêm vào `Packages/manifest.json` của project (UniTask phải có trước, 
 }
 ```
 
-Nên khóa phiên bản bằng tag (`...GameCoreFramework.git#v0.9.0`) thay vì bám theo `main`. Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md).
+Muốn cố định phiên bản thay vì bám theo `main`: thêm `#<commit>` vào cuối URL (repo chưa có tag phiên bản). Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md). Cài thêm package đi kèm: [PACKAGES.md](PACKAGES.md).
 
 **Build IL2CPP:** class đăng ký bằng `container.Register<T>()` / `Core.Create<T>()` cần `[Preserve]` trên constructor khi Managed Stripping ở mức Medium/High — xem [Docs~/IL2CPP.md](Docs~/IL2CPP.md).
 
