@@ -94,11 +94,19 @@ The version was reset from `1.0.0` to `0.9.0`: the API is still settling and has
 - `ObjectPool<T>.Rent()` allocated a `LinkedListNode` on every call (so did every `PrefabPoolService` spawn). Nodes are now reused.
 - `.gitignore` ignored every folder named `Build/`, which silently excluded `Editor/Build` from the repository.
   Unity project folders are now anchored to the repo root.
+- **The framework did not compile from a clean install**: `Editor/Build` had never been committed (see above), so
+  `BuildDashboardTab` and `StudioProductionSystemsTests` referenced missing types. The build pipeline was rewritten:
+  `GameCoreBuildProfileSO` (same script GUID and fields, so existing Dev/Staging/Prod profile assets keep working),
+  `BuildEnvironmentKind`, `BuildValidationReport` (Pass/Warning/Error items with stable codes), `GameCoreBuildRunner`
+  (`CreateDefaultProfiles`, `ValidateProfile`, `ResolveOutputPath`, `Build`, `FindProfile`, `EffectiveDefines`) and
+  `GameCoreBuildCLI.BuildFromCommandLine` (`-profile`, `-output`, `-validateOnly`; exit codes 0/1/2/3).
+  Validation covers: build support installed, scenes, forbidden defines (a define in DefinesToAdd wins over DefinesToRemove),
+  development flags on Prod, IL2CPP / ARM64 / app bundle for stores, custom keystore on Prod, version, output path, and
+  GameCore Security's pre-build audit through reflection when installed. Player settings changed for a build are restored
+  afterwards (the bumped version code is kept).
 - `Tools~/perf-audit.py` reported `PASS | Score=100` without scanning anything when the project lived under a folder named
   `Temp`, `Builds`, `Logs`, `Library`, `Obj` or `External`. An empty scan now prints `EMPTY` and `--check` exits with 2.
 - Skill router hook: the unaccented keyword `cham` also matched "chạm"/"chấm" and the file pattern `Pool` matched every pooling file.
 
 ### Known issues
-- `Editor/Build` sources (`GameCoreBuildProfileSO`, `GameCoreBuildRunner`, ...) were never committed because of the `.gitignore` bug above.
-  Until they are added, `Editor/Dashboard/Tabs/BuildDashboardTab.cs` and one test in `StudioProductionSystemsTests.cs` do not compile from a clean clone.
 - Saves written by 0.9.0 cannot be read by earlier versions of the framework.

@@ -248,6 +248,13 @@ namespace GameCore.Tests
 
                 var report = GameCoreBuildRunner.ValidateProfile(prod, activeDefinesOverride: new[] { "GAMECORE_DEBUG" });
                 Assert.IsFalse(report.CanBuild, "Prod profile must reject active forbidden GAMECORE_DEBUG define.");
+                Assert.IsTrue(report.Has("FORBIDDEN_DEFINE"), report.ToString());
+
+                // Without the stray define the forbidden-define check passes (other checks depend on the project).
+                prod.DefinesToAdd = new string[0];
+                var clean = GameCoreBuildRunner.ValidateProfile(prod, activeDefinesOverride: new[] { "GAMECORE_DEBUG", "MY_GAME" });
+                Assert.IsFalse(clean.Has("FORBIDDEN_DEFINE"), clean.ToString());
+                CollectionAssert.AreEquivalent(new[] { "MY_GAME" }, GameCoreBuildRunner.EffectiveDefines(prod, new[] { "GAMECORE_DEBUG", "MY_GAME" }));
             }
             finally
             {
