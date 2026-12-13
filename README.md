@@ -52,6 +52,21 @@ public sealed class QuickStartBootstrapper : AppBootstrapper
 
 Giải thích từng bước nằm trong `Samples~/QuickStart/README.md`. Ba demo (FPS Arena, Survivor.io, Match-3) cho thấy cách dùng Pool, UI, Audio và Scene trong một game hoàn chỉnh.
 
+## Công cụ Editor
+
+Mở `GameCore > Dashboard (Hub)` (Ctrl+Shift+G). Mỗi module có một tab:
+
+| Tab | Dùng để |
+|---|---|
+| Storage (Save Data) | Xem save nằm ở thư mục nào, mở thư mục, đọc và sửa file save (tự giải mã + giải nén), xoá save, xoá PlayerPrefs. Không cần vào Play Mode. |
+| Audio | Duyệt `AudioLibrarySO`, nghe thử clip ngay trong Editor, thêm nhanh clip đang chọn, chỉnh volume/mute khi đang chạy game. |
+| Pools | Xem số instance đang dùng / tổng / đỉnh của từng pool khi đang chạy, kiểm tra `PoolCatalogSO`. |
+| UI Views | Mở/đóng view khi đang chạy, kiểm tra `UICatalogSO`, tạo cặp script `<Tên>View` + `<Tên>Presenter`. |
+| Events | Đếm số lần mỗi event được publish khi đang chạy, liệt kê mọi struct `IEvent` trong project. |
+
+Save mã hoá cần passphrase: bấm **From scene** để lấy key đang gõ trong `GameCoreRoot`, hoặc nhập key mà `ISaveKeyProvider` của game trả về.
+Passphrase chỉ được giữ trong phiên Editor hiện tại, không ghi ra đĩa.
+
 ## 4 Assemblies gọn gàng
 1. `GameCore.Core` — Facade `Core.*`, Scoped `ServiceContainer` (hỗ trợ 1-line `Register<T>()`), `TickRunner` (Scaled + Unscaled), `TimeService`, `EventBus` (struct 0-GC + sticky), `ReactiveValue`/`ReactiveList`, `AsyncStateMachine`, `AsyncBootPipeline`, `LogService`, và toàn bộ Interfaces (`GameCore.Abstractions`).
 2. `GameCore.Modules` — `GameCoreRoot` (1 Inspector duy nhất bật/tắt 6 module), `Assets` (Addressables RefCount + Single-Flight + `AssetScope`), `Pooling` (`RecycleOldest` + Spread Prewarm + Groups), `Storage` (Json/Xml/Raw × Persistent/Cache/Custom/PlayerPrefs/WebGL × GZip × AES-256 + HMAC (khóa dẫn xuất PBKDF2) × Backup + `AutoSaveService`), `Scene` (Single+Additive + Addressables), `UI` (`UIRoot` chuẩn 0/1 + iPad, MVP `UIPresenterBase`, Priority Popup Queue, `GoBackAsync`, `VirtualScrollView`), `Audio` (BGM Cross-fade, Cooldown/Polyphony, 3D Spatial, AudioMixer).

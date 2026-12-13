@@ -3,6 +3,27 @@
 All notable changes to this package are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/). While the version is `0.x`, minor releases may contain breaking changes.
 
+## [Unreleased]
+
+### Added
+- **Editor tabs in the GameCore Hub** (`GameCore > Dashboard`, also reachable from `GameCore > Storage / Audio / Pooling / UI / Events`):
+  - **Storage (Save Data)**: shows the folder each `StorageLocation` resolves to, lists save files and PlayerPrefs saves,
+    decrypts and decompresses a selected save (layers are detected from the file itself), and lets you edit it and write it back
+    with a `.bak` copy. Works outside Play Mode. Includes delete, delete-all and clear-PlayerPrefs, each behind a confirmation.
+  - **Audio**: `AudioLibrarySO` browser with clip preview in Edit Mode, "add selected clips", a checker for ids that cannot play,
+    and live master/channel volume and mute while playing.
+  - **Pools**: live active / total / peak counts per pool, and a `PoolCatalogSO` checker with "add selected prefabs".
+  - **UI Views**: live view list with Open / Close, a `UICatalogSO` checker with "add selected view prefabs",
+    and a generator that writes a `<Name>View` + `<Name>Presenter` script pair.
+  - **Events**: per-type publish counter and recent-event log while playing, plus a searchable list of every `IEvent` struct.
+
+### Fixed
+- The release-build save-key warning now also covers a passphrase typed into `StorageInstallerBehaviour`
+  (`_encryptionPassphrase`); it only checked `GameCoreRoot` before.
+
+### Changed
+- `GameCore.Editor` now references the `UniTask` assembly.
+
 ## [0.9.0] - 2026-12-12
 
 The version was reset from `1.0.0` to `0.9.0`: the API is still settling and has not shipped in a production title yet.
