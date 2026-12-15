@@ -5,17 +5,17 @@ description: Reference implementation of a Survivor.io horde roguelite game buil
 
 # Demo 2: Survivor.io (Horde Roguelite)
 
-## Cách chạy nhanh (0 setup prefab)
-1. Import sample `Demo 2 - Survivor.io` từ Package Manager.
-2. Tạo Scene trống → Tạo GameObject trống → Gắn `SurvivorDemoBootstrapper`.
-3. Bấm **Play**:
-   - `WASD`: di chuyển tránh quái và hút ngọc XP xanh.
-   - Vũ khí tự động ngắm bắn kẻ địch gần nhất; lên cấp tự động Pause và mở Popup chọn 1 trong 3 thẻ nâng cấp.
+## Quick run (0 prefab setup)
+1. Import the `Demo 2 - Survivor.io` sample from Package Manager.
+2. Create an empty scene → create an empty GameObject → attach `SurvivorDemoBootstrapper`.
+3. Press **Play**:
+   - `WASD`: move to dodge enemies and collect the blue XP gems.
+   - Weapons automatically aim and fire at the nearest enemy; leveling up pauses the game and opens a popup to pick 1 of 3 upgrade cards.
 
-## Core Features được khai thác tối đa
-- **1 `ITickable` duy nhất cho toàn bộ Horde**: `SurvivorSimulationSystem` cập nhật hàng trăm quái, đạn, ngọc XP (0 `MonoBehaviour.Update()` lẻ).
-- **`IPrefabPoolService` + `PoolLimitMode.RecycleOldest`**: Chặn trần bộ nhớ cứng cho Enemies (120), Bullets (150), XP Gems (180), Hit VFX (60) + `DespawnAfter` dừng theo pause gameplay.
-- **`ITimeService.SetPaused(true)` + `IUnscaledTickable`**: Đóng băng toàn bộ quái/đạn/wave khi lên cấp trong khi UI Fade & AutoSave vẫn chạy mượt.
-- **Priority Popup Queue (`IUIService.EnqueueAsync`)**: Popup Level-Up (priority `100`) tự động ưu tiên mở trước Boss Wave Warning (priority `50`), cái sau tự mở ngay khi đóng cái trước.
-- **Anti-Spam `IAudioService`**: `CooldownSeconds` + `MaxPolyphony` chống rè loa khi tiêu diệt hàng loạt quái.
-- **Encrypted + Compressed `IStorageService` + `IAutoSaveService`**: Lưu BestKills / TotalGold / HighestWave vào `StorageOptions.Secure("Survivor_Meta", compress: true)` có debounce & auto-flush.
+## Core features put to full use
+- **A single `ITickable` for the whole horde**: `SurvivorSimulationSystem` updates hundreds of enemies, bullets and XP gems (0 individual `MonoBehaviour.Update()` calls).
+- **`IPrefabPoolService` + `PoolLimitMode.RecycleOldest`**: hard memory caps for Enemies (120), Bullets (150), XP Gems (180) and Hit VFX (60) + `DespawnAfter` stops while gameplay is paused.
+- **`ITimeService.SetPaused(true)` + `IUnscaledTickable`**: freezes all enemies/bullets/waves on level-up while UI fades & AutoSave keep running smoothly.
+- **Priority Popup Queue (`IUIService.EnqueueAsync`)**: the Level-Up popup (priority `100`) automatically opens before the Boss Wave Warning (priority `50`), and the latter opens as soon as the former closes.
+- **Anti-Spam `IAudioService`**: `CooldownSeconds` + `MaxPolyphony` prevent distorted audio when many enemies die at once.
+- **Encrypted + Compressed `IStorageService` + `IAutoSaveService`**: saves BestKills / TotalGold / HighestWave to `StorageOptions.Secure("Survivor_Meta", compress: true)`, debounced & auto-flushed.

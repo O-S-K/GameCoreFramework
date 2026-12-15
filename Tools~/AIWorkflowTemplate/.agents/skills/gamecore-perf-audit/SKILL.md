@@ -9,7 +9,7 @@ Use this skill whenever the user reports **FPS drops, lag, stutter, GC spikes, h
 
 > **NON-NEGOTIABLE RULES:**
 > 1. **MEASURE BEFORE GUESSING:** Always run static audit + live runtime profiling first.
-> 2. **DIAGNOSE & PLAN FIRST — NEVER AUTO-EDIT!** Do **NOT** modify any C# script, `.mat`, `.prefab`, `.asset`, or run `AutoFixSafeIssues()` until you have presented all discovered issues, ranked them by measured impact, proposed a clear optimization plan with trade-offs, and **received explicit user approval** on which items to apply (unless the user explicitly instructed "tự sửa luôn / auto-fix without asking").
+> 2. **DIAGNOSE & PLAN FIRST — NEVER AUTO-EDIT!** Do **NOT** modify any C# script, `.mat`, `.prefab`, `.asset`, or run `AutoFixSafeIssues()` until you have presented all discovered issues, ranked them by measured impact, proposed a clear optimization plan with trade-offs, and **received explicit user approval** on which items to apply (unless the user explicitly instructed "auto-fix without asking").
 > 3. **SCOPE DISCIPLINE:** Only implement the exact items the user approves — never sneak in unrequested refactors or fix everything blindly.
 
 ---
@@ -58,7 +58,7 @@ Connect to the active Unity Editor via `unityMCP` (`set_active_instance` first i
    - **Proposed Fix & Trade-offs:** concrete GameCore solution + any visual/behavioral trade-off (e.g., shader change, shadow removal, HUD refresh throttle).
    - **Expected Gain:** rough expected reduction in ms / Draw Calls / GC.
 3. **Explicit Selection Prompt:**
-   Ask the user which items they want to execute (e.g., *"Bạn muốn mình triển khai mục nào (#1, #2, #3), làm toàn bộ, hay bỏ qua mục nào?"*).
+   Ask the user which items they want to execute (e.g., *"Which items should I implement (#1, #2, #3), all of them, or are there any to skip?"*).
 
 > **Do NOT proceed to Stage 4 until the user confirms which items to implement.**
 

@@ -1,22 +1,22 @@
-# Hệ sinh thái GameCore: package nào làm gì, cài thế nào
+# The GameCore ecosystem: what each package does and how to install it
 
-GameCore gồm **một framework lõi** và các **package đi kèm**, mỗi package một repo riêng. Chỉ cài cái game cần.
+GameCore consists of **one core framework** and several **companion packages**, each in its own repository. Install only what your game needs.
 
-| Package | Làm gì | Cần GameCoreFramework? | Unity tối thiểu | Phiên bản |
+| Package | What it does | Needs GameCoreFramework? | Minimum Unity | Version |
 |---|---|---|---|---|
-| [GameCoreFramework](https://github.com/O-S-K/GameCoreFramework) `com.gamecore.framework` | Lõi: DI container, boot, UI, Audio, Storage (save mã hoá), Pool, Scene, Assets, Data Tables (CSV/Sheet, A/B), Web, Events, Time, Performance, GameCore Hub | — | 2022.3 | 0.9.0 |
-| [GameCoreDebug](https://github.com/O-S-K/GameCoreDebug) `com.gamecore.debug` | Debug overlay trong game (FPS/RAM, console, cheat `[DebugCommand]`, xem service lúc chạy) + Debug Filter cho Console của Editor | Bắt buộc | 6000.0 | 1.0.0 |
-| [GameCoreSecurity](https://github.com/O-S-K/GameCoreSecurity) `com.gamecore.security` | Chống sửa bộ nhớ (`ProtectedInt/Float/Long`), mã hoá Addressables bundle, kiểm tra toàn vẹn gói, wizard build Release với Obfuz | Bắt buộc | 2022.3 | 1.0.0 |
-| [GameCoreUIAnimation](https://github.com/O-S-K/GameCoreUIAnimation) `com.gamecore.uianimation` | Animation UI không GC: timeline, spring, preset, xem trước trong Edit Mode, button juice; tự làm transition cho UI của GameCore | Bắt buộc | 6000.0 | 2.1.0 |
-| [GameCoreUIParticle](https://github.com/O-S-K/GameCoreUIParticle) `com.gamecore.uiparticle` | Particle vẽ bằng uGUI (không cần camera/canvas phụ), 12 kiểu xu bay về ví, số chạy, "+N", style asset | Không (tự nối khi có) | 2022.3 | 0.4.0 |
-| [GameCoreTutorial](https://github.com/O-S-K/GameCoreTutorial) `com.gamecore.tutorial` | Tutorial: lớp tối khoét lỗ, bàn tay/mũi tên/kéo/vuốt, khung thoại, chuỗi bước bằng asset, checkpoint, trigger, chống kẹt | Không (tự nối khi có) | 2022.3 | 0.2.0 |
-| [GameCoreDemos](https://github.com/O-S-K/GameCoreDemos) | Project mẫu: FPS Arena, Survivor.io, Match-3, Quests (dùng tất cả package trên) | — | 6000.3 | — |
+| [GameCoreFramework](https://github.com/O-S-K/GameCoreFramework) `com.gamecore.framework` | Core: DI container, boot, UI, Audio, Storage (encrypted saves), Pool, Scene, Assets, Data Tables (CSV/Sheet, A/B), Web, Events, Time, Performance, GameCore Hub | — | 2022.3 | 0.9.0 |
+| [GameCoreDebug](https://github.com/O-S-K/GameCoreDebug) `com.gamecore.debug` | In-game debug overlay (FPS/RAM, console, `[DebugCommand]` cheats, live service inspection) + Debug Filter for the Editor Console | Required | 6000.0 | 1.0.0 |
+| [GameCoreSecurity](https://github.com/O-S-K/GameCoreSecurity) `com.gamecore.security` | Memory tampering protection (`ProtectedInt/Float/Long`), Addressables bundle encryption, package integrity checks, Release build wizard with Obfuz | Required | 2022.3 | 1.0.0 |
+| [GameCoreUIAnimation](https://github.com/O-S-K/GameCoreUIAnimation) `com.gamecore.uianimation` | Zero-GC UI animation: timeline, spring, presets, Edit Mode preview, button juice; automatically provides transitions for GameCore UI | Required | 6000.0 | 2.1.0 |
+| [GameCoreUIParticle](https://github.com/O-S-K/GameCoreUIParticle) `com.gamecore.uiparticle` | Particles rendered with uGUI (no extra camera/canvas), 12 styles of coins flying to the wallet, number counters, "+N", style assets | No (connects automatically when present) | 2022.3 | 0.4.0 |
+| [GameCoreTutorial](https://github.com/O-S-K/GameCoreTutorial) `com.gamecore.tutorial` | Tutorials: dimmed overlay with cut-out holes, hand/arrow/drag/swipe pointers, dialogs, asset-based step sequences, checkpoints, triggers, stuck protection | No (connects automatically when present) | 2022.3 | 0.2.0 |
+| [GameCoreDemos](https://github.com/O-S-K/GameCoreDemos) | Sample project: FPS Arena, Survivor.io, Match-3, Quests (uses all the packages above) | — | 6000.3 | — |
 
-Tất cả đã được kiểm trên **Unity 6000.3**. Các package ghi tối thiểu 2022.3 chưa được chạy thử trên 2022.3.
+Everything has been tested on **Unity 6000.3**. Packages that list 2022.3 as the minimum have not been run on 2022.3 yet.
 
-## Cài đặt
+## Installation
 
-Thêm vào `Packages/manifest.json`, chỉ giữ các dòng cần dùng:
+Add to `Packages/manifest.json`, keeping only the lines you need:
 
 ```json
 {
@@ -33,55 +33,57 @@ Thêm vào `Packages/manifest.json`, chỉ giữ các dòng cần dùng:
 }
 ```
 
-- **UniTask phải cài riêng** và có trước framework, nếu không các assembly `GameCore.*` báo lỗi biên dịch.
-- **Security** kéo theo Addressables (`com.unity.addressables` 2.0+). Obfuz là tuỳ chọn, cài bằng nút trong wizard.
-- **UIParticle** và **Tutorial** dùng được cả trong project không có GameCore: bỏ hai dòng UniTask + framework là xong.
-- **Khoá phiên bản:** hiện các repo chưa có tag. Muốn cố định thì thêm `#<commit>` vào cuối URL, ví dụ
-  `https://github.com/O-S-K/GameCoreTutorial.git#363a743`. Package Manager cũng ghi commit đang dùng vào `packages-lock.json`.
-- **Cập nhật bản mới:** bấm Update trong Package Manager, hoặc xoá mục của package đó trong `Packages/packages-lock.json`.
-- **Đang sửa package trên máy:** thay URL bằng `file:` tới thư mục clone, ví dụ `"file:E:/UnityProjects/GameCoreTutorial"`.
+- **UniTask must be installed separately**, before the framework; otherwise the `GameCore.*` assemblies fail to compile.
+- **Security** pulls in Addressables (`com.unity.addressables` 2.0+). Obfuz is optional and can be installed with a button in the wizard.
+- **UIParticle** and **Tutorial** also work in projects without GameCore: just drop the UniTask and framework lines.
+- **Pinning a version:** append `#v<version>` (the *Version* column above) to the URL, for example
+  `https://github.com/O-S-K/GameCoreTutorial.git#v0.2.0`. For a specific commit, use `#<commit>`. With no suffix you get the
+  latest `main`. Package Manager also records the commit in use in `packages-lock.json`.
+- **Updating:** if you pinned a tag, change the tag in the URL; if you follow `main`, click Update in Package Manager
+  or remove that package's entry from `Packages/packages-lock.json`.
+- **Editing a package locally:** replace the URL with `file:` pointing to your clone, for example `"file:E:/UnityProjects/GameCoreTutorial"`.
 
-## Chọn package theo nhu cầu
+## Choosing packages
 
-| Game cần | Cài |
+| Your game needs | Install |
 |---|---|
-| Khung game bất kỳ (boot, UI, save, audio, pool, scene) | framework + UniTask |
-| Debug trên máy thật, cheat cho QA | + Debug |
-| Chống hack bộ nhớ, bảo vệ asset trước khi lên store | + Security |
-| Popup/màn hình có chuyển động đẹp | + UIAnimation |
-| Phần thưởng có xu bay, hiệu ứng UI | + UIParticle |
-| Hướng dẫn người chơi mới | + Tutorial |
+| A foundation for any game (boot, UI, save, audio, pool, scene) | framework + UniTask |
+| Debugging on real devices, cheats for QA | + Debug |
+| Memory hack protection, asset protection before a store release | + Security |
+| Polished popup/screen motion | + UIAnimation |
+| Rewards with flying coins, UI effects | + UIParticle |
+| New player onboarding | + Tutorial |
 
-## Các package nối với nhau thế nào
+## How the packages connect
 
-Không package nào bắt buộc package khác ngoài framework. Khi có mặt cùng nhau, chúng tự nối (qua `versionDefines` trong asmdef):
+No package requires any other package except the framework. When installed together, they connect automatically (through `versionDefines` in the asmdefs):
 
-| Khi có | Thì |
+| When you have | Then |
 |---|---|
-| UIParticle + framework | `Core.Get<IUIParticleFx>()`, âm thanh khi xu tới qua `IAudioService`, sự kiện trên `IEventBus`, trang Hub *Packages › UI Particle* |
-| Tutorial + framework | `Core.Get<ITutorialService>()`, tiến độ tutorial lưu qua `IStorageService`, sự kiện `TutorialStepStartedEvent` / `TutorialEndedEvent`, trang Hub *Packages › Tutorial* |
-| UIAnimation + framework | Transition của `IUIService` dùng animation của UIAnimation |
-| Security + framework | Có thể lấy khoá mã hoá save từ Security: `new StorageModuleInstaller(GameCoreSecurityConfigSO.ResolveActiveBundleKey())` (xem Demo 3) |
-| UIParticle + Tutorial | Tutorial chỉ vào nút nhận thưởng, xu bay về ví khi người chơi bấm (xem Demo 4) |
+| UIParticle + framework | `Core.Get<IUIParticleFx>()`, sound on coin arrival through `IAudioService`, events on `IEventBus`, Hub page *Packages › UI Particle* |
+| Tutorial + framework | `Core.Get<ITutorialService>()`, tutorial progress saved through `IStorageService`, `TutorialStepStartedEvent` / `TutorialEndedEvent` events, Hub page *Packages › Tutorial* |
+| UIAnimation + framework | `IUIService` transitions use UIAnimation animations |
+| Security + framework | The save encryption key can come from Security: `new StorageModuleInstaller(GameCoreSecurityConfigSO.ResolveActiveBundleKey())` (see Demo 3) |
+| UIParticle + Tutorial | The tutorial points at the claim button and coins fly to the wallet when the player taps it (see Demo 4) |
 
-## Trang settings trên Hub
+## Settings pages in the Hub
 
-Mở **GameCore › Dashboard (Hub)** (Ctrl+Alt+G):
+Open **GameCore › Dashboard (Hub)** (Ctrl+Alt+G):
 
-- **Nhóm PACKAGES:** trang settings của từng package đã cài (UI Particle, Tutorial…).
-- **Nhóm GAME:** trang settings của chính game. Gắn `[GameCoreSettings("Game/<Trang>")]` lên ScriptableObject là trang tự hiện (ví dụ *GAME › Quest* trong Demo 4).
-- **Overview & Setup:** liệt kê các package GameCore đang cài và phiên bản.
+- **PACKAGES group:** the settings page of each installed package (UI Particle, Tutorial…).
+- **GAME group:** your game's own settings pages. Put `[GameCoreSettings("Game/<Page>")]` on a ScriptableObject and its page appears automatically (for example *GAME › Quest* in Demo 4).
+- **Overview & Setup:** lists the installed GameCore packages and their versions.
 
-## Tài liệu từng package
+## Documentation for each package
 
-Mỗi repo có `README.md` (cách dùng) và `SKILL.md` (ghi chú ngắn cho người và cho AI khi viết code). Sample nằm trong
-Package Manager › tên package › **Samples**.
+Every repository has a `README.md` (usage) and a `SKILL.md` (short notes for people and AI agents writing code). Samples are in
+Package Manager › package name › **Samples**.
 
-| Package | Bắt đầu đọc từ |
+| Package | Start with |
 |---|---|
-| Framework | [README](README.md), [CHEATSHEET](CHEATSHEET.md), [CHANGELOG](CHANGELOG.md), sample *Quick Start (10 minutes)* |
-| Debug | README › Highlights; menu *GameCore › Debug* |
-| Security | README › Features; menu *GameCore › Security › Setup & Build Wizard (1-Click)* |
-| UIAnimation | README; menu *GameCore › UI Animation › Open Timeline Studio Window* |
-| UIParticle | README › Coin flight styles; sample *Demo* (Coin Lab) |
-| Tutorial | README › Quick start, Real-game situations; sample *Demo* (`TutorialDemo.unity`) |
+| Framework | [README](README.md), [CHEATSHEET](CHEATSHEET.md), [CHANGELOG](CHANGELOG.md), *Quick Start (10 minutes)* sample |
+| Debug | README › Highlights; *GameCore › Debug* menu |
+| Security | README › Features; *GameCore › Security › Setup & Build Wizard (1-Click)* menu |
+| UIAnimation | README; *GameCore › UI Animation › Open Timeline Studio Window* menu |
+| UIParticle | README › Coin flight styles; *Demo* sample (Coin Lab) |
+| Tutorial | README › Quick start, Real-game situations; *Demo* sample (`TutorialDemo.unity`) |

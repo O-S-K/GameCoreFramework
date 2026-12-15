@@ -5,6 +5,10 @@ and the project uses [Semantic Versioning](https://semver.org/). While the versi
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-15
+
+The version was reset from `1.0.0` to `0.9.0`: the API is still settling and has not shipped in a production title yet.
+
 ### Added
 - **Module tools in the GameCore Hub** (`GameCore > Dashboard`), each also available as its own dockable window
   (`GameCore > Storage / Audio / Pooling / UI / Events > ... (Window)`). Every tool is a list + detail layout with search,
@@ -33,20 +37,6 @@ and the project uses [Semantic Versioning](https://semver.org/). While the versi
 - Debug snapshot APIs for tooling: `EventBus.GetDebugSnapshot`, `PrefabPoolService.GetDebugEntries`,
   `AudioService.GetActiveVoices`, `StorageService.DecodePayload / EncodePayload / HasEncryptionKey`.
 - `IGameCoreFillTab`, `GameCoreToolWindow` and `GameCoreEditorUI` so other packages can build tools with the same layout.
-
-### Fixed
-- The release-build save-key warning now also covers a passphrase typed into `StorageInstallerBehaviour`
-  (`_encryptionPassphrase`); it only checked `GameCoreRoot` before.
-
-### Changed
-- `GameCore.Editor` now references the `UniTask` assembly.
-- The Hub shortcut is now Ctrl+Alt+G: Ctrl+Shift+G conflicts with Unity 6's "Create Empty Parent".
-
-## [0.9.0] - 2026-12-12
-
-The version was reset from `1.0.0` to `0.9.0`: the API is still settling and has not shipped in a production title yet.
-
-### Added
 - MIT license (`LICENSE.md`).
 - **Save encryption v3 (`GCA3`)**: keys are now derived with PBKDF2-HMAC-SHA256 and a random salt instead of a single SHA-256 pass.
   Salt and iteration count are stored in the payload, so cloud-exported saves stay portable. `GCA2` and v1 saves are still readable.
@@ -69,6 +59,8 @@ The version was reset from `1.0.0` to `0.9.0`: the API is still settling and has
   PlayMode tests for `AudioService`.
 
 ### Changed
+- `GameCore.Editor` now references the `UniTask` assembly.
+- The Hub shortcut is now Ctrl+Alt+G: Ctrl+Shift+G conflicts with Unity 6's "Create Empty Parent".
 - **Addressables is now optional.** It was removed from `package.json` dependencies; `GameCore.Modules` enables
   `AddressablesAssetProvider` / `AddressablesSceneLoader` only when `com.unity.addressables` (>= 1.19) is installed
   (`GAMECORE_ADDRESSABLES`). Without it, `useAddressables: true` logs an error and falls back to Resources / Build Settings scenes.
@@ -91,6 +83,8 @@ The version was reset from `1.0.0` to `0.9.0`: the API is still settling and has
   per rule, and adds `--include-packages` / `--instancing-on-srp`. Lookups found only in helper methods are reported as WARN.
 
 ### Fixed
+- The release-build save-key warning now also covers a passphrase typed into `StorageInstallerBehaviour`
+  (`_encryptionPassphrase`); it only checked `GameCoreRoot` before.
 - `ObjectPool<T>.Rent()` allocated a `LinkedListNode` on every call (so did every `PrefabPoolService` spawn). Nodes are now reused.
 - `.gitignore` ignored every folder named `Build/`, which silently excluded `Editor/Build` from the repository.
   Unity project folders are now anchored to the repo root.

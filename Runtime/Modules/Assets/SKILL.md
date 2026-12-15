@@ -36,7 +36,7 @@ if (await Core.Assets.ExistsAsync("dlc_chapter2", ct))
         await Core.Assets.DownloadDependenciesAsync("dlc_chapter2", progress, ct);
 }
 await Core.Assets.PreloadAsync<AudioClip>(new[] { "sfx_a", "sfx_b" }, ct);
-Core.Assets.ReleasePreloaded(); // Xả RAM khi rời màn / chapter!
+Core.Assets.ReleasePreloaded(); // Free memory when leaving a level / chapter!
 ```
 
 ## Pitfalls to Avoid

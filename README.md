@@ -1,18 +1,18 @@
 # GameCore Modular Framework
 
-Gọn nhẹ, dễ dùng ngay sau 1 phút (`Core.*` + `GameCoreRoot` + `container.Register<T>()`), đồng thời đủ sạch & mạnh để mở rộng cho **game lớn, nhiều dự án Unity (2022.3 / Unity 6+)**.
+Lightweight and usable within a minute (`Core.*` + `GameCoreRoot` + `container.Register<T>()`), yet clean and solid enough to scale to **large games and multiple Unity projects (2022.3 / Unity 6+)**.
 
-👉 **Bắt đầu ngay trong 1 phút**: xem [CHEATSHEET.md](CHEATSHEET.md) · **Hướng dẫn cho AI Agent**: xem [SKILL.md](SKILL.md) · **Các package đi kèm (Debug, Security, UI Animation, UI Particle, Tutorial)**: xem [PACKAGES.md](PACKAGES.md)
+👉 **Get started in 1 minute**: see [CHEATSHEET.md](CHEATSHEET.md) · **Guide for AI agents**: see [SKILL.md](SKILL.md) · **Companion packages (Debug, Security, UI Animation, UI Particle, Tutorial)**: see [PACKAGES.md](PACKAGES.md)
 
 ## Requirements
 - Unity `2022.3+` / `Unity 6`
-- `UniTask` (`com.cysharp.unitask`) — **bắt buộc, phải cài riêng** (xem "Cài đặt" bên dưới), `Newtonsoft.Json` (tự cài theo package).
-- *(Tùy chọn)* `Addressables` (`com.unity.addressables` ≥ 1.19): có cài thì tự bật `GAMECORE_ADDRESSABLES`; không cài thì dùng `ResourcesAssetProvider` + `UnitySceneLoader`.
-- *(Tùy chọn)* `DOTween` (thêm Define `GAMECORE_DOTWEEN`), `Burst` (tự bật `GAMECORE_BURST_ENABLED`).
-- **0 phụ thuộc Odin Inspector**.
+- `UniTask` (`com.cysharp.unitask`) — **required, must be installed separately** (see "Installation" below), `Newtonsoft.Json` (installed automatically with the package).
+- *(Optional)* `Addressables` (`com.unity.addressables` ≥ 1.19): when installed, `GAMECORE_ADDRESSABLES` is enabled automatically; otherwise `ResourcesAssetProvider` + `UnitySceneLoader` are used.
+- *(Optional)* `DOTween` (add the `GAMECORE_DOTWEEN` define), `Burst` (enables `GAMECORE_BURST_ENABLED` automatically).
+- **Zero dependency on Odin Inspector**.
 
-## Cài đặt
-Thêm vào `Packages/manifest.json` của project (UniTask phải có trước, nếu không các assembly `GameCore.*` sẽ báo lỗi biên dịch):
+## Installation
+Add to your project's `Packages/manifest.json` (UniTask must be present first, otherwise the `GameCore.*` assemblies fail to compile):
 
 ```json
 {
@@ -23,22 +23,22 @@ Thêm vào `Packages/manifest.json` của project (UniTask phải có trước, 
 }
 ```
 
-Muốn cố định phiên bản thay vì bám theo `main`: thêm `#<commit>` vào cuối URL (repo chưa có tag phiên bản). Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md). Cài thêm package đi kèm: [PACKAGES.md](PACKAGES.md).
+To pin a version instead of following `main`, append a tag to the URL, for example `https://github.com/O-S-K/GameCoreFramework.git#v0.9.0`. Change history: [CHANGELOG.md](CHANGELOG.md). Installing companion packages: [PACKAGES.md](PACKAGES.md).
 
-**Build IL2CPP:** class đăng ký bằng `container.Register<T>()` / `Core.Create<T>()` cần `[Preserve]` trên constructor khi Managed Stripping ở mức Medium/High — xem [Docs~/IL2CPP.md](Docs~/IL2CPP.md).
+**IL2CPP builds:** classes registered with `container.Register<T>()` / `Core.Create<T>()` need `[Preserve]` on their constructor when Managed Stripping is set to Medium/High — see [Docs~/IL2CPP.md](Docs~/IL2CPP.md).
 
-## Bắt đầu nhanh (10 phút)
+## Quick start (10 minutes)
 
-Import sample **Quick Start** (Package Manager > GameCore Modular Framework > Samples), tạo scene trống, thêm một GameObject
-gắn `QuickStartBootstrapper`, rồi bấm Play. Toàn bộ phần thiết lập nằm trong một file:
+Import the **Quick Start** sample (Package Manager > GameCore Modular Framework > Samples), create an empty scene, add a GameObject
+with `QuickStartBootstrapper`, then press Play. The whole setup lives in one file:
 
 ```csharp
 public sealed class QuickStartBootstrapper : AppBootstrapper
 {
     protected override void ConfigureRoot(ServiceContainer container)
     {
-        container.Install(new StorageModuleInstaller()); // thêm Core.Storage
-        container.Register<CoinService>();               // tự inject constructor, tự tick nếu là ITickable
+        container.Install(new StorageModuleInstaller()); // adds Core.Storage
+        container.Register<CoinService>();               // constructor auto-injected, auto-ticked if it is ITickable
     }
 
     protected override async UniTask OnBootCompletedAsync(IServiceScope root, CancellationToken ct)
@@ -50,45 +50,45 @@ public sealed class QuickStartBootstrapper : AppBootstrapper
 }
 ```
 
-Giải thích từng bước nằm trong `Samples~/QuickStart/README.md`. Ba demo (FPS Arena, Survivor.io, Match-3) cho thấy cách dùng Pool, UI, Audio và Scene trong một game hoàn chỉnh.
+A step-by-step explanation is in `Samples~/QuickStart/README.md`. The three demos (FPS Arena, Survivor.io, Match-3) show how to use Pool, UI, Audio and Scene in a complete game.
 
-## Công cụ Editor
+## Editor tools
 
-Mở `GameCore > Dashboard (Hub)` (Ctrl+Alt+G). Mỗi công cụ cũng mở được thành cửa sổ riêng từ menu `GameCore > <Module> > ... (Window)`.
+Open `GameCore > Dashboard (Hub)` (Ctrl+Alt+G). Each tool can also be opened as its own window from the `GameCore > <Module> > ... (Window)` menu.
 
-| Công cụ | Dùng để |
+| Tool | Use it to |
 |---|---|
-| Setup & Generators | Checklist scene kèm nút sửa một chạm, tạo và gán catalog, sinh Bootstrapper / Save data / Service, cài package đi kèm. |
-| Storage (Save Data) | Xem save nằm ở đâu, đọc và sửa save (tự giải mã + giải nén), Format / Validate / Find, khôi phục `.bak`, xoá save và PlayerPrefs. |
-| Audio | Quản lý mọi `AudioLibrarySO`: sửa từng entry, nghe thử trong Editor, thêm clip hàng loạt, gán mixer, mixer live khi chạy game, sinh hằng số id. |
-| Pools | Theo dõi live từng pool (đang dùng / tổng / đỉnh / bộ nhớ), gợi ý prewarm, sửa `PoolCatalogSO`. |
-| UI Views | Quản lý `UICatalogSO`, mở/đóng view khi chạy game, tạo View + Presenter + prefab trong một bước. |
-| Events | Đếm và log event khi chạy game, xem ai đang subscribe, publish thử, sinh struct event mới. |
+| Setup & Generators | Scene checklist with one-click fixes, create and assign catalogs, generate a Bootstrapper / Save data / Service, install companion packages. |
+| Storage (Save Data) | See where saves are stored, read and edit them (automatic decryption + decompression), Format / Validate / Find, restore `.bak` files, delete saves and PlayerPrefs. |
+| Audio | Manage every `AudioLibrarySO`: edit each entry, preview in the Editor, add clips in bulk, assign mixers, live mixer while the game runs, generate id constants. |
+| Pools | Monitor each pool live (active / total / peak / memory), get prewarm hints, edit `PoolCatalogSO`. |
+| UI Views | Manage `UICatalogSO`, open/close views while the game runs, create a View + Presenter + prefab in one step. |
+| Events | Count and log events while the game runs, see who is subscribed, publish test events, generate new event structs. |
 
-### Trang settings của game (`[GameCoreSettings]`)
+### Game settings pages (`[GameCoreSettings]`)
 
-Không cần viết code Editor cho bảng settings/data của game: gắn attribute lên ScriptableObject, Hub tự dựng trang.
+No Editor code is needed for your game's settings/data panels: put the attribute on a ScriptableObject and the Hub builds the page.
 
 ```csharp
 [GameCoreSettings("Game/Quest", Order = 10, DefaultAssetPath = "Assets/_Game/Data/Quest/QuestCardSettings.asset")]
 public sealed class QuestCardSettings : ScriptableObject { ... }
 ```
 
-- Mọi class cùng đường dẫn (`"Game/Quest"`) nằm chung một trang; mỗi asset là một thẻ có inspector nhúng, đường dẫn, Ping / Select.
-- Phần đầu đường dẫn chọn nhóm ở thanh bên (Game, Core, UI, Packages…); không ghi nhóm thì class trong `Assets/` vào GAME, class trong package vào PACKAGES.
-- Class chưa có asset hiện thẻ "Create". Ô tìm kiếm của trang tìm cả theo tên field.
-- Chuột phải một trang ở thanh bên (hoặc nút "Pin to top") để ghim lên nhóm PINNED; bấm tiêu đề nhóm để thu gọn.
-- Như mọi ScriptableObject, class phải nằm trong file `.cs` cùng tên.
+- All classes with the same path (`"Game/Quest"`) share one page; each asset is a card with an embedded inspector, its path, and Ping / Select.
+- The first part of the path picks the sidebar group (Game, Core, UI, Packages…); without a group, classes in `Assets/` go to GAME and classes in packages go to PACKAGES.
+- A class without an asset shows a "Create" card. The page's search box also matches field names.
+- Right-click a page in the sidebar (or use the "Pin to top" button) to pin it to the PINNED group; click a group header to collapse it.
+- As with any ScriptableObject, the class must be in a `.cs` file with the same name.
 
-Code thuộc về game vẫn nằm trong game: GameCore chỉ cung cấp attribute và trang vẽ chung. Package khác có thể thêm trang riêng qua `IGameCoreDashboardTabProvider`.
+Game code stays in the game: GameCore only provides the attribute and the shared page. Other packages can add their own pages through `IGameCoreDashboardTabProvider`.
 
-Save mã hoá: nhập passphrase, bấm **From scene**, hoặc vào Play Mode để công cụ dùng luôn key của game đang chạy.
-Passphrase chỉ được giữ trong phiên Editor hiện tại, không ghi ra đĩa.
+Encrypted saves: enter the passphrase, click **From scene**, or enter Play Mode to let the tool use the running game's own key.
+The passphrase is kept only for the current Editor session and is never written to disk.
 
-## 4 Assemblies gọn gàng
-1. `GameCore.Core` — Facade `Core.*`, Scoped `ServiceContainer` (hỗ trợ 1-line `Register<T>()`), `TickRunner` (Scaled + Unscaled), `TimeService`, `EventBus` (struct 0-GC + sticky), `ReactiveValue`/`ReactiveList`, `AsyncStateMachine`, `AsyncBootPipeline`, `LogService`, và toàn bộ Interfaces (`GameCore.Abstractions`).
-2. `GameCore.Modules` — `GameCoreRoot` (1 Inspector duy nhất bật/tắt 6 module), `Assets` (Addressables RefCount + Single-Flight + `AssetScope`), `Pooling` (`RecycleOldest` + Spread Prewarm + Groups), `Storage` (Json/Xml/Raw × Persistent/Cache/Custom/PlayerPrefs/WebGL × GZip × AES-256 + HMAC (khóa dẫn xuất PBKDF2) × Backup + `AutoSaveService`), `Scene` (Single+Additive + Addressables), `UI` (`UIRoot` chuẩn 0/1 + iPad, MVP `UIPresenterBase`, Priority Popup Queue, `GoBackAsync`, `VirtualScrollView`), `Audio` (BGM Cross-fade, Cooldown/Polyphony, 3D Spatial, AudioMixer).
-3. `GameCore.UI.DOTween` — Adapter DOTween tùy chọn.
+## Four compact assemblies
+1. `GameCore.Core` — the `Core.*` facade, scoped `ServiceContainer` (with 1-line `Register<T>()`), `TickRunner` (Scaled + Unscaled), `TimeService`, `EventBus` (0-GC structs + sticky), `ReactiveValue`/`ReactiveList`, `AsyncStateMachine`, `AsyncBootPipeline`, `LogService`, and all interfaces (`GameCore.Abstractions`).
+2. `GameCore.Modules` — `GameCoreRoot` (a single Inspector to toggle 6 modules), `Assets` (Addressables RefCount + Single-Flight + `AssetScope`), `Pooling` (`RecycleOldest` + Spread Prewarm + Groups), `Storage` (Json/Xml/Raw × Persistent/Cache/Custom/PlayerPrefs/WebGL × GZip × AES-256 + HMAC (PBKDF2-derived keys) × Backup + `AutoSaveService`), `Scene` (Single+Additive + Addressables), `UI` (`UIRoot` with the standard 0/1 setup + iPad, MVP `UIPresenterBase`, Priority Popup Queue, `GoBackAsync`, `VirtualScrollView`), `Audio` (BGM Cross-fade, Cooldown/Polyphony, 3D Spatial, AudioMixer).
+3. `GameCore.UI.DOTween` — optional DOTween adapter.
 4. `GameCore.Editor` — **`GameCore → Quick Setup Scene`** (1-Click) + **`GameCore → Runtime Inspector & Setup`**.
 
 ## License
