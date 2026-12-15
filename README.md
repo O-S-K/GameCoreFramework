@@ -1,5 +1,7 @@
 # GameCore Modular Framework
 
+**English** · [Tiếng Việt](README.vi.md)
+
 Lightweight and usable within a minute (`Core.*` + `GameCoreRoot` + `container.Register<T>()`), yet clean and solid enough to scale to **large games and multiple Unity projects (2022.3 / Unity 6+)**.
 
 👉 **Get started in 1 minute**: see [CHEATSHEET.md](CHEATSHEET.md) · **Guide for AI agents**: see [SKILL.md](SKILL.md) · **Companion packages (Debug, Security, UI Animation, UI Particle, Tutorial)**: see [PACKAGES.md](PACKAGES.md)

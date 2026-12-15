@@ -1,5 +1,7 @@
 # The GameCore ecosystem: what each package does and how to install it
 
+**English** · [Tiếng Việt](PACKAGES.vi.md)
+
 GameCore consists of **one core framework** and several **companion packages**, each in its own repository. Install only what your game needs.
 
 | Package | What it does | Needs GameCoreFramework? | Minimum Unity | Version |
