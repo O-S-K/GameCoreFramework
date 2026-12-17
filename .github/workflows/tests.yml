@@ -6,10 +6,49 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Requires repository secrets UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD (see https://game.ci/docs/github/activation).
+# Unity needs a license to run. Add repository secrets (Settings > Secrets and variables > Actions):
+#   Personal (free): UNITY_EMAIL + UNITY_PASSWORD
+#   Pro / Plus:      UNITY_EMAIL + UNITY_PASSWORD + UNITY_SERIAL
+#   .ulf file:       UNITY_LICENSE
+# Without them (and on pull requests from forks, which get no secrets) the test jobs are skipped, not failed.
+# See https://game.ci/docs/github/activation
 jobs:
+  license:
+    name: Unity license
+    runs-on: ubuntu-latest
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      - name: Check for Unity license secrets
+        id: check
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [ -n "$UNITY_LICENSE" ] || { [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ]; }; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Unity tests skipped::No Unity license. Add the repository secrets UNITY_EMAIL and UNITY_PASSWORD (Personal), plus UNITY_SERIAL for Pro/Plus, or UNITY_LICENSE (.ulf). Settings > Secrets and variables > Actions."
+            {
+              echo "### Unity tests skipped"
+              echo ""
+              echo "No Unity license secrets are set, so Unity cannot start and the tests were not run."
+              echo ""
+              echo "Add them under **Settings > Secrets and variables > Actions**:"
+              echo "- Personal (free): \`UNITY_EMAIL\` and \`UNITY_PASSWORD\`"
+              echo "- Pro / Plus: also \`UNITY_SERIAL\`"
+              echo "- License file: \`UNITY_LICENSE\` (contents of the .ulf)"
+              echo ""
+              echo "Then re-run this workflow. Guide: https://game.ci/docs/github/activation"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   test:
     name: ${{ matrix.testMode }} / addressables=${{ matrix.addressables }}
+    needs: license
+    if: needs.license.outputs.available == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -80,6 +119,7 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
         with:
           projectPath: host
           unityVersion: ${{ env.UNITY_VERSION }}

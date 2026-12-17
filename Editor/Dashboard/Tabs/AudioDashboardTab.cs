@@ -28,8 +28,6 @@ namespace GameCore.Editor.Dashboard.Tabs
         private static readonly AudioChannel[] Channels = (AudioChannel[])Enum.GetValues(typeof(AudioChannel));
         private static readonly string[] ChannelNames = Enum.GetNames(typeof(AudioChannel));
         private static readonly string[] AudioExtensions = { ".wav", ".mp3", ".ogg", ".aiff", ".aif" };
-        private static readonly MethodInfo OnValidateMethod =
-            typeof(AudioLibrarySO).GetMethod("OnValidate", BindingFlags.Instance | BindingFlags.NonPublic);
 
         private struct Columns
         {
@@ -41,6 +39,7 @@ namespace GameCore.Editor.Dashboard.Tabs
         private readonly List<AudioLibrarySO> _libraries = new List<AudioLibrarySO>();
         private string[] _libraryNames = Array.Empty<string>();
         private AudioLibrarySO _library;
+        private SerializedObject _librarySerialized;
         private readonly List<int> _view = new List<int>();
         private readonly List<string> _problems = new List<string>();
         private string[] _entryProblems = Array.Empty<string>();
@@ -224,13 +223,12 @@ namespace GameCore.Editor.Dashboard.Tabs
 
         private void Dirty() => MarkDirty(_library);
 
-        private static void MarkDirty(AudioLibrarySO library)
+        internal static void MarkDirty(AudioLibrarySO library)
         {
             EditorUtility.SetDirty(library);
-            // The library caches an id lookup that is only reset by its private OnValidate; reset it so that
-            // renames and new entries are playable immediately in Play Mode.
-            try { OnValidateMethod?.Invoke(library, null); }
-            catch (Exception) { /* best effort */ }
+            // Renames and new entries must be playable at once in Play Mode, and settings of removed clips must go.
+            library.InvalidateLookups();
+            foreach (AudioClipEntry entry in library.Entries) entry?.PruneClipEdits();
         }
 
         // ================================================================ data
@@ -261,7 +259,7 @@ namespace GameCore.Editor.Dashboard.Tabs
             }
         }
 
-        private static AudioLibrarySO LoadLastEditedLibrary()
+        internal static AudioLibrarySO LoadLastEditedLibrary()
         {
             string guid = EditorPrefs.GetString(LibraryGuidKey, "");
             if (string.IsNullOrEmpty(guid)) return null;
@@ -358,7 +356,7 @@ namespace GameCore.Editor.Dashboard.Tabs
             return null;
         }
 
-        private static Color ChannelColor(AudioChannel channel)
+        internal static Color ChannelColor(AudioChannel channel)
         {
             switch (channel)
             {
@@ -630,7 +628,7 @@ namespace GameCore.Editor.Dashboard.Tabs
             return null;
         }
 
-        /// <summary>Field-by-field copy of an entry (the variations array is copied, the clips are shared).</summary>
+        /// <summary>Field-by-field copy of an entry (variations and clip settings are copied, the clips are shared).</summary>
         public static AudioClipEntry CloneEntry(AudioClipEntry source)
         {
             if (source == null) return new AudioClipEntry();
@@ -639,14 +637,24 @@ namespace GameCore.Editor.Dashboard.Tabs
                 Id = source.Id,
                 DirectClip = source.DirectClip,
                 Variations = source.Variations != null ? (AudioClip[])source.Variations.Clone() : null,
+                ClipPlayMode = source.ClipPlayMode,
+                IntroClip = source.IntroClip,
+                OutroClip = source.OutroClip,
+                DuckChannels = source.DuckChannels,
+                DuckVolume = source.DuckVolume,
+                DuckFadeSeconds = source.DuckFadeSeconds,
+                ClipEdits = source.ClipEdits != null ? source.ClipEdits.ConvertAll(e => e?.Clone()) : new List<AudioClipEdit>(),
                 AddressablesKey = source.AddressablesKey,
                 Channel = source.Channel,
                 DefaultVolume = source.DefaultVolume,
+                VolumeVariance = source.VolumeVariance,
                 Pitch = source.Pitch,
                 PitchVariance = source.PitchVariance,
                 CooldownSeconds = source.CooldownSeconds,
                 MaxPolyphony = source.MaxPolyphony,
+                VoiceSteal = source.VoiceSteal,
                 Loop = source.Loop,
+                LoopCrossfadeSeconds = source.LoopCrossfadeSeconds,
                 SpatialBlend = source.SpatialBlend,
                 MinDistance = source.MinDistance,
                 MaxDistance = source.MaxDistance,
@@ -711,6 +719,7 @@ namespace GameCore.Editor.Dashboard.Tabs
                 if (GameCoreEditorUI.ToolbarButton("Ping", 0f, "Show the library asset in the Project window"))
                     EditorGUIUtility.PingObject(_library);
             }
+            if (SaveButton(_library, EditorStyles.toolbarButton)) SetStatus("Saved " + AssetDatabase.GetAssetPath(_library) + ".");
 
             GUILayout.Space(6f);
             string search = GameCoreEditorUI.SearchField(_search, 70f);
@@ -732,6 +741,21 @@ namespace GameCore.Editor.Dashboard.Tabs
                 if (GUILayout.Button("Tools ▾", EditorStyles.toolbarButton, GUILayout.ExpandWidth(false))) ShowToolsMenu();
             }
             GameCoreEditorUI.EndToolbar();
+        }
+
+        /// <summary>Button that writes the library to disk. Enabled, tinted and marked with a star while there are unsaved changes.</summary>
+        internal static bool SaveButton(AudioLibrarySO library, GUIStyle style)
+        {
+            bool dirty = library != null && EditorUtility.IsDirty(library);
+            var content = new GUIContent(dirty ? "Save *" : "Save", dirty ? "Write the changes to " + AssetDatabase.GetAssetPath(library) : "No unsaved changes");
+            Color previous = GUI.backgroundColor;
+            if (dirty) GUI.backgroundColor = new Color(0.45f, 0.85f, 0.50f);
+            bool clicked;
+            using (new EditorGUI.DisabledScope(!dirty)) clicked = GUILayout.Button(content, style, GUILayout.Width(52f));
+            GUI.backgroundColor = previous;
+            if (!clicked) return false;
+            AssetDatabase.SaveAssetIfDirty(library);
+            return true;
         }
 
         private void CreateLibrary()
@@ -1011,6 +1035,13 @@ namespace GameCore.Editor.Dashboard.Tabs
                 SetMixerGroup(_library, channel, group);
                 Dirty();
             }
+
+            // Voice limits per channel: drawn by Unity so the list gets add / remove / reorder and Undo for free.
+            if (_librarySerialized == null || _librarySerialized.targetObject != _library) _librarySerialized = new SerializedObject(_library);
+            _librarySerialized.Update();
+            EditorGUILayout.PropertyField(_librarySerialized.FindProperty("VoiceLimits"),
+                new GUIContent("Voice limits", "At most this many sounds per channel at once. Steal decides who gives way."), true);
+            if (_librarySerialized.ApplyModifiedProperties()) Dirty();
         }
 
         private void SyncMixer()
@@ -1429,7 +1460,7 @@ namespace GameCore.Editor.Dashboard.Tabs
             int variationCount = entry.Variations != null ? entry.Variations.Length : 0;
             EditorGUILayout.BeginHorizontal();
             EditorGUILayout.LabelField(new GUIContent("Variations (" + variationCount + ")",
-                "Optional. When set, one is picked at random on every play (never the same twice in a row)."));
+                "Optional. When set, one of them is picked on every play. How: Play mode in the Audio Editor."));
             if (GUILayout.Button(new GUIContent("＋", "Add a variation slot"), EditorStyles.miniButton, GUILayout.Width(24f)))
                 Defer(() => EditVariations(entry, list => list.Add(null)));
             EditorGUILayout.EndHorizontal();
@@ -1589,6 +1620,8 @@ namespace GameCore.Editor.Dashboard.Tabs
                     PlayPreview(index, clip, entry);
             }
             if (GUILayout.Button(new GUIContent("■ Stop", "Stop the editor preview"), GUILayout.Width(70f))) AudioPreviewPlayer.Stop();
+            if (GUILayout.Button(new GUIContent("Edit clips…", "Waveform editor: trim, fades, pan, effects, automation, play mode"), GUILayout.Width(86f)))
+                Defer(() => AudioEditorTab.Open(_library, index));
             if (_liveVisible)
             {
                 bool canPlay = _liveAudio != null && !string.IsNullOrEmpty(entry.Id);
@@ -1618,7 +1651,7 @@ namespace GameCore.Editor.Dashboard.Tabs
                     _previewIndex = index;
                     _previewLibrary = _library;
                     AudioPreviewPlayer.RepaintCallback = GameCoreEditorUI.RepaintHost;
-                    AudioPreviewPlayer.PlaySequence(sequence, entry.DefaultVolume, entry.Pitch);
+                    AudioPreviewPlayer.PlaySequence(sequence, entry.DefaultVolume, entry.Pitch, entry.GetClipEdit);
                 }
             }
             GUILayout.FlexibleSpace();
@@ -1666,7 +1699,9 @@ namespace GameCore.Editor.Dashboard.Tabs
             _previewIndex = index;
             _previewLibrary = _library;
             AudioPreviewPlayer.RepaintCallback = GameCoreEditorUI.RepaintHost;
-            AudioPreviewPlayer.Play(clip, entry.DefaultVolume, entry.Pitch, entry.Loop);
+            AudioClipEdit edit = entry.GetClipEdit(clip);
+            if (edit != null) AudioPreviewPlayer.PlayEdited(clip, edit, entry.DefaultVolume, entry.Pitch, entry.Loop);
+            else AudioPreviewPlayer.Play(clip, entry.DefaultVolume, entry.Pitch, entry.Loop);
         }
 
         private void PlayInGame(string id)
@@ -1775,6 +1810,7 @@ namespace GameCore.Editor.Dashboard.Tabs
             {
                 AudioClip clip = FirstClip(entry);
                 string id = entry.Id ?? "";
+                menu.AddItem(new GUIContent("Edit clips…"), false, () => AudioEditorTab.Open(_library, index));
                 menu.AddItem(new GUIContent("Duplicate"), false, () => DuplicateEntry(index));
                 menu.AddItem(new GUIContent("Copy id"), false, () => EditorGUIUtility.systemCopyBuffer = id);
                 menu.AddItem(new GUIContent("Copy Core.Audio.Play(\"id\") snippet"), false,
@@ -2171,7 +2207,7 @@ namespace GameCore.Editor.Dashboard.Tabs
         private static void OpenInHub() => GameCoreDashboardWindow.Open("core.audio");
 
         [MenuItem("GameCore/Audio/Sound Manager (Window)", false, 22)]
-        private static void OpenInWindow() => GameCoreToolWindow.Open<AudioDashboardTab>("GameCore Audio", new Vector2(760f, 480f));
+        internal static void OpenInWindow() => GameCoreToolWindow.Open<AudioDashboardTab>("GameCore Audio", new Vector2(760f, 480f));
 
         [MenuItem("Assets/GameCore/Add To Audio Library", true)]
         private static bool AddToLibraryValidate() => Selection.GetFiltered<AudioClip>(SelectionMode.Assets).Length > 0;

@@ -18,9 +18,7 @@ namespace GameCore.Audio
             for (int i = 0; i < _activeVoices.Count; i++)
             {
                 var v = _activeVoices[i];
-                if (v.Channel != channel || v.Source == null) continue;
-                if (paused) v.Source.Pause();
-                else v.Source.UnPause();
+                if (v.Channel == channel) SetVoicePaused(v, paused);
             }
         }
 
@@ -28,11 +26,43 @@ namespace GameCore.Audio
         {
             for (int i = 0; i < _activeVoices.Count; i++)
             {
-                var src = _activeVoices[i].Source;
-                if (src == null) continue;
-                if (paused) src.Pause();
-                else src.UnPause();
+                SetVoicePaused(_activeVoices[i], paused);
             }
+        }
+
+        private void SetVoicePaused(ActiveVoice voice, bool paused)
+        {
+            // Resuming a sound that was never paused must not touch its schedules (that would move an intro's handover).
+            if (voice.Source == null || voice.Paused == paused) return;
+            voice.Paused = paused;
+            if (paused) voice.Source.Pause();
+            else voice.Source.UnPause();
+            if (voice.IntroSource != null)
+            {
+                if (paused) voice.IntroSource.Pause();
+                else voice.IntroSource.UnPause();
+            }
+            if (voice.TailSource != null)
+            {
+                if (paused) voice.TailSource.Pause();
+                else voice.TailSource.UnPause();
+            }
+            if (!_listenerPaused) HoldSchedules(voice, paused);
+        }
+
+        /// <summary>
+        /// The audio clock keeps running while a sound is paused, so anything scheduled on it would fire at the wrong moment:
+        /// on hold the pending next pass is dropped, the intro's handover is held back and the scheduled end moved away;
+        /// on release they are set again from where the sound stands.
+        /// </summary>
+        private void HoldSchedules(ActiveVoice voice, bool hold)
+        {
+            if (!voice.Managed || voice.Source == null) return;
+            if (hold) CancelSeam(voice);
+            if (voice.IntroSource != null) RescheduleAfterIntro(voice, hold);
+            if (voice.Source.loop || voice.IntroSource != null) return;
+            if (hold) voice.Source.SetScheduledEndTime(AudioSettings.dspTime + NoScheduledEnd);
+            else ScheduleEnd(voice, voice.Source.time);
         }
 
         public void SetMasterVolume(float volume)

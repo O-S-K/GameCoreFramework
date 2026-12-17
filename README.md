@@ -63,6 +63,7 @@ Open `GameCore > Dashboard (Hub)` (Ctrl+Alt+G). Each tool can also be opened as 
 | Setup & Generators | Scene checklist with one-click fixes, create and assign catalogs, generate a Bootstrapper / Save data / Service, install companion packages. |
 | Storage (Save Data) | See where saves are stored, read and edit them (automatic decryption + decompression), Format / Validate / Find, restore `.bak` files, delete saves and PlayerPrefs. |
 | Audio | Manage every `AudioLibrarySO`: edit each entry, preview in the Editor, add clips in bulk, assign mixers, live mixer while the game runs, generate id constants. |
+| Audio Editor | Edit the clips of one sound on their waveform: trim, fades, delay, pan, pitch, effects, automation, how the next clip is picked. Non-destructive; "Save as .wav" renders a new file. |
 | Pools | Monitor each pool live (active / total / peak / memory), get prewarm hints, edit `PoolCatalogSO`. |
 | UI Views | Manage `UICatalogSO`, open/close views while the game runs, create a View + Presenter + prefab in one step. |
 | Events | Count and log events while the game runs, see who is subscribed, publish test events, generate new event structs. |

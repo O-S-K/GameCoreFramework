@@ -383,7 +383,7 @@ namespace GameCore.Tests
         /// </summary>
         [UnityTest]
         public IEnumerator EveryModuleTab_DrawsInsideARealGuiPass(
-            [Values(typeof(SetupDashboardTab), typeof(StorageDashboardTab), typeof(AudioDashboardTab), typeof(PoolDashboardTab), typeof(UIDashboardTab), typeof(EventsDashboardTab))]
+            [Values(typeof(SetupDashboardTab), typeof(StorageDashboardTab), typeof(AudioDashboardTab), typeof(AudioEditorTab), typeof(PoolDashboardTab), typeof(UIDashboardTab), typeof(EventsDashboardTab))]
             System.Type tabType)
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
