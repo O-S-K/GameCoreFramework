@@ -16,6 +16,7 @@ description: How to use and extend the GameCore Hub editor (GameCore > Dashboard
 | Setup & Generators (`core.setup`) | Scene checklist with one-click fixes, create + assign catalogs, generate bootstrapper / save data / service, install companion packages |
 | Storage (`core.storage`) | See where saves live, read/edit saves (auto decrypt + decompress), restore `.bak`, delete saves and PlayerPrefs |
 | Audio (`core.audio`) | Edit every `AudioLibrarySO`, preview clips, bulk add, mixer binding, live mixer, generate `SoundId` constants |
+| Audio Editor (`core.audio.editor`) | Waveform editor for the clips of one entry: trim, fades, delay, pan, pitch, effects, automation, clip play mode, save as new .wav |
 | Pools (`core.pool`) | Live pool stats + prewarm suggestions, edit `PoolCatalogSO` |
 | UI Views (`core.ui`) | `UICatalogSO` manager, live open/close, Create View (View + Presenter + Model + prefab) |
 | Events (`core.events`) | Publish monitor, subscriber tree, test publisher, generate event structs |

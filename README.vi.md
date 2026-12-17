@@ -63,6 +63,7 @@ Mở `GameCore > Dashboard (Hub)` (Ctrl+Alt+G). Mỗi công cụ cũng mở đư
 | Setup & Generators | Checklist scene kèm nút sửa một chạm, tạo và gán catalog, sinh Bootstrapper / Save data / Service, cài package đi kèm. |
 | Storage (Save Data) | Xem save nằm ở đâu, đọc và sửa save (tự giải mã + giải nén), Format / Validate / Find, khôi phục `.bak`, xoá save và PlayerPrefs. |
 | Audio | Quản lý mọi `AudioLibrarySO`: sửa từng entry, nghe thử trong Editor, thêm clip hàng loạt, gán mixer, mixer live khi chạy game, sinh hằng số id. |
+| Audio Editor | Chỉnh từng clip của một sound ngay trên sóng âm: cắt đầu/cuối, fade, delay, pan, pitch, effect, automation, cách chọn clip tiếp theo. Không đụng file gốc; "Save as .wav" xuất ra file mới. |
 | Pools | Theo dõi live từng pool (đang dùng / tổng / đỉnh / bộ nhớ), gợi ý prewarm, sửa `PoolCatalogSO`. |
 | UI Views | Quản lý `UICatalogSO`, mở/đóng view khi chạy game, tạo View + Presenter + prefab trong một bước. |
 | Events | Đếm và log event khi chạy game, xem ai đang subscribe, publish thử, sinh struct event mới. |

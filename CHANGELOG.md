@@ -5,6 +5,56 @@ and the project uses [Semantic Versioning](https://semver.org/). While the versi
 
 ## [Unreleased]
 
+### Added
+- **Audio Editor** (`GameCore > Audio > Audio Editor`, also a Hub page and "Edit clips…" in the Sound Manager). Waveform with
+  draggable trims and fades, zoom, click to play from a point, level meter; per-clip volume, pan, pitch, delay, effects and
+  automation lanes; copy / paste of settings; full Undo. Settings are stored in the `AudioLibrarySO`, audio files are not touched.
+  "Save as .wav" renders a clip with its settings (plus normalize, reverse, mono) to a new file.
+- `AudioClipEntry.ClipEdits` (`AudioClipEdit`): trim, fades, delay, volume, pan, pitch, automation and effects per clip, applied by
+  `AudioService` and by the editor preview. Clips without settings play exactly as before.
+- `AudioClipEntry.ClipPlayMode`: random without repeat (default, as before), random by weight, shuffle, sequence, first only.
+- `LoopCrossfadeSeconds` on entries and `AudioPlayOptions`: loops overlap their end with their start. `PlayMusic` uses it too.
+- `VolumeVariance` on entries and `AudioPlayOptions`.
+- **Handles from `Play` by id**: `Play`, `PlayAtPosition` and `PlayAttached` return an `AudioPlaybackHandle` (valid when the clip is
+  in the library; sounds loaded through Addressables return `None`, use `PlayAttachedAsync`). New on the handle: `SetPan`, `Pause`,
+  `Resume`, `Seek`, `Time`.
+- `PlayClip` / `PlayClipAtPosition` / `PlayClipAttached` take an optional `AudioClipEdit` (trim, fades, pan, effects...).
+- Clip settings for sounds loaded by Addressables key (`AudioClipEdit.AddressablesKey`, edited in the Audio Editor on a preview clip).
+- **Ducking**: `DuckChannels`, `DuckVolume`, `DuckFadeSeconds` on entries and `AudioPlayOptions` turn other channels down while a
+  sound plays. `AudioService.GetChannelDuck(channel)`.
+- **Intro / outro**: `IntroClip` plays once before the clip (sample-accurate handover), `OutroClip` plays when the sound is stopped.
+- **Boost**: `AudioClipEdit.BoostDb` (up to +12 dB) makes a clip louder than volume 1, through `AudioGainFilter` (not on WebGL).
+- **Crowds of sounds** (machine guns, many soldiers):
+  - `VoiceSteal` on entries and `AudioPlayOptions`: when `MaxPolyphony` is reached, drop the new sound (default, as before), stop
+    the oldest, or stop the farthest (a new sound farther than all others is dropped). Stolen sounds fade out in 30 ms.
+  - Voice limit per channel: `AudioLibrarySO.VoiceLimits` (Sound Manager > Mixer) or `AudioService.SetChannelVoiceLimit`.
+  - `AudioPlayOptions.Emitter`: the cooldown counts per emitter, so soldiers firing the same id keep their own rhythm.
+  - `AudioSource.priority` follows the distance to the listener (music and voice lines first), so Unity silences far sounds
+    first when it runs out of real voices. `AudioService.SetListener` overrides the listener that is found automatically.
+- `AudioLibrarySO.InvalidateLookups()`: call it after changing `Entries` from code. The Sound Manager no longer uses reflection for it.
+
+### Changed (breaking for custom implementations)
+- `IAudioService.Play*` by id return `AudioPlaybackHandle` instead of `void`, `PlayClip*` take an extra optional parameter, and
+  `IAudioVoiceController` has `SetVoicePan`, `PauseVoice`, `SeekVoice`, `GetVoiceTime`. Calling code compiles unchanged; classes that
+  implement these interfaces must add the members.
+
+### Fixed
+- A looping clip with a trimmed start could play from 0 s for a frame (longer in an unfocused editor). Trimmed clips now stop on
+  the audio clock and only untrimmed clips use the native loop.
+- Trimmed loops without crossfade hand over to the next pass on the audio clock (no gap of a frame between passes).
+- An echo / reverb tail could be cut by the end scheduled for the clip.
+- Resuming (or `PauseAll(false)` on) a sound that was never paused moved the start of the loop after an intro.
+- `PlayMusic` of the music that was playing its outro did nothing.
+- Plays refused by cooldown or polyphony advanced Sequence / Shuffle.
+- `StealFarthest` on 2D sounds (all at distance 0) behaved like `RejectNew`; now the oldest gives way. Sounds that only ring
+  out an effect tail give way first in every mode.
+- The cooldown table no longer grows forever with many emitters; `AudioListener.pause` holds scheduled starts and ends.
+- Voice limits edited in the library during Play Mode take effect.
+- A paused sound no longer expires while it is paused.
+- Changing a channel volume or mute during a fade is no longer overwritten by the fade.
+- A fade out could stop an unrelated sound that had meanwhile reused the same pooled voice (`StopVoice` and `StopChannelAsync`).
+- A cancelled fade (`StopChannelAsync(..., ct)`, `PlayMusicAsync(..., ct)`) left its voices playing forever.
+
 ## [0.9.0] - 2026-12-15
 
 The version was reset from `1.0.0` to `0.9.0`: the API is still settling and has not shipped in a production title yet.
