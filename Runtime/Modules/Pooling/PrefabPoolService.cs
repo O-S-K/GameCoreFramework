@@ -33,7 +33,7 @@ namespace GameCore.Pooling
             public int PeakActiveCount;
             public AssetHandle<GameObject> AssetHandle;
             public ObjectPool<GameObject> Pool;
-            public readonly Dictionary<(GameObject, Type), Component> ComponentCache = new(32);
+            public readonly Dictionary<Type, Dictionary<GameObject, Component>> ComponentCache = new(2);
             public readonly Dictionary<GameObject, InstanceMeta> InstanceMetas = new(32);
             private bool _disposed;
 
@@ -80,7 +80,14 @@ namespace GameCore.Pooling
 
         private bool IsTearingDown => _isDisposed || s_isQuitting || (_rootWasCreated && _poolRoot == null);
 
-        public int ActiveInstanceCount => _instanceToBucket.Count;
+        public int ActiveInstanceCount
+        {
+            get
+            {
+                RemoveDestroyedInstances();
+                return _instanceToBucket.Count;
+            }
+        }
 
         public PrefabPoolService(
             IAssetProvider assets,
@@ -172,6 +179,7 @@ namespace GameCore.Pooling
         {
             if (prefab != null && _bucketsByPrefab.TryGetValue(prefab, out var bucket))
             {
+                bucket.Pool.RemoveDestroyedActive();
                 stats = new PoolStats(bucket.Group, bucket.Pool.ActiveCount, bucket.Pool.InactiveCount);
                 return true;
             }
@@ -183,6 +191,7 @@ namespace GameCore.Pooling
         {
             if (!string.IsNullOrEmpty(poolKey) && _bucketsByKey.TryGetValue(poolKey, out var bucket))
             {
+                bucket.Pool.RemoveDestroyedActive();
                 stats = new PoolStats(bucket.Group, bucket.Pool.ActiveCount, bucket.Pool.InactiveCount);
                 return true;
             }
@@ -197,6 +206,7 @@ namespace GameCore.Pooling
         {
             if (results == null) throw new ArgumentNullException(nameof(results));
             results.Clear();
+            RemoveDestroyedInstances();
             var unique = new HashSet<PoolBucket>();
 
             foreach (var kv in _bucketsByKey)
@@ -220,6 +230,7 @@ namespace GameCore.Pooling
 
         public IReadOnlyList<PoolEntryStats> GetAllStats()
         {
+            RemoveDestroyedInstances();
             var unique = new HashSet<PoolBucket>();
             var list = new List<PoolEntryStats>(_bucketsByKey.Count + _bucketsByPrefab.Count);
 

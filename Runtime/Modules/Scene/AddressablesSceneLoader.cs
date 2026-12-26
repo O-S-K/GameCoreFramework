@@ -77,6 +77,7 @@ namespace GameCore.Scene
             string primary = UnitySceneLoader.ResolvePrimaryScene(request, out bool hasSingle);
             ISceneTransition transition = request.SkipDefaultTransition ? null : (request.Transition ?? _defaultTransition);
             bool transitionEntered = false;
+            (string Key, AsyncOperationHandle<SceneInstance> Handle)? held = null;
 
             try
             {
@@ -96,16 +97,13 @@ namespace GameCore.Scene
 
                 float startTime = Time.realtimeSinceStartup;
                 bool deferActivation = request.ActivationGate != null || request.MinDurationSeconds > 0f;
-                bool activateOnLoad = !deferActivation;
                 var handles = new List<(string Key, AsyncOperationHandle<SceneInstance> Handle)>(request.Scenes.Count);
 
-                for (int i = 0; i < request.Scenes.Count; i++)
-                {
-                    var entry = request.Scenes[i];
-                    var unityMode = entry.Mode == SceneLoadMode.Single ? LoadSceneMode.Single : LoadSceneMode.Additive;
-                    var op = Addressables.LoadSceneAsync(entry.SceneKey, unityMode, activateOnLoad: activateOnLoad);
-                    handles.Add((entry.SceneKey, op));
-                }
+                // A scene on hold blocks every load after it, so with deferral the other scenes start once the first is active.
+                int startCount = deferActivation ? 1 : request.Scenes.Count;
+                for (int i = 0; i < startCount; i++)
+                    handles.Add(StartLoad(request.Scenes[i], activateOnLoad: !deferActivation));
+                if (deferActivation) held = handles[0];
 
                 while (true)
                 {
@@ -139,10 +137,16 @@ namespace GameCore.Scene
                     if (request.ActivationGate != null)
                         await request.ActivationGate(ct);
 
-                    for (int i = 0; i < handles.Count; i++)
+                    held = null;
+                    if (handles[0].Handle.Status == AsyncOperationStatus.Succeeded)
+                        await handles[0].Handle.Result.ActivateAsync().ToUniTask(cancellationToken: ct);
+
+                    for (int i = 1; i < request.Scenes.Count; i++)
+                        handles.Add(StartLoad(request.Scenes[i], activateOnLoad: true));
+                    for (int i = 1; i < handles.Count; i++)
                     {
-                        if (handles[i].Handle.Status == AsyncOperationStatus.Succeeded)
-                            await handles[i].Handle.Result.ActivateAsync().ToUniTask(cancellationToken: ct);
+                        while (!handles[i].Handle.IsDone)
+                            await UniTask.Yield(PlayerLoopTiming.Update, ct);
                     }
                 }
 
@@ -164,6 +168,8 @@ namespace GameCore.Scene
             }
             finally
             {
+                if (held.HasValue) ActivateWhenLoaded(held.Value.Key, held.Value.Handle);
+
                 if (transitionEntered && transition != null)
                 {
                     try
@@ -177,6 +183,23 @@ namespace GameCore.Scene
                 }
                 IsLoading = false;
             }
+        }
+
+        private static (string Key, AsyncOperationHandle<SceneInstance> Handle) StartLoad(SceneLoadEntry entry, bool activateOnLoad)
+        {
+            var unityMode = entry.Mode == SceneLoadMode.Single ? LoadSceneMode.Single : LoadSceneMode.Additive;
+            return (entry.SceneKey, Addressables.LoadSceneAsync(entry.SceneKey, unityMode, activateOnLoad: activateOnLoad));
+        }
+
+        // After a cancel: Unity cannot cancel a scene load, and one left on hold blocks every load after it.
+        private void ActivateWhenLoaded(string key, AsyncOperationHandle<SceneInstance> handle)
+        {
+            handle.Completed += h =>
+            {
+                if (h.Status != AsyncOperationStatus.Succeeded) return;
+                _loadedHandles[key] = h;
+                h.Result.ActivateAsync();
+            };
         }
 
         public async UniTask UnloadAsync(string sceneKey, CancellationToken ct = default)

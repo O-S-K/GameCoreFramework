@@ -133,6 +133,83 @@ namespace GameCore.Tests
             Assert.AreEqual(2, pool.TotalCount);
         }
 
+        [TestCase(PoolLimitMode.ReturnNull)]
+        [TestCase(PoolLimitMode.RecycleOldest)]
+        public void ObjectPool_AtCapacity_FreesSlotsOfDestroyedObjects(PoolLimitMode mode)
+        {
+            using var pool = new ObjectPool<UnityEngine.GameObject>(
+                () => new UnityEngine.GameObject("Pooled"), UnityEngine.Object.DestroyImmediate, maxCapacity: 1, limitMode: mode);
+
+            UnityEngine.Object.DestroyImmediate(pool.Rent());
+
+            Assert.IsTrue(pool.Rent() != null, "The destroyed object must not hold its slot.");
+            Assert.AreEqual(1, pool.TotalCount);
+        }
+
+        [Test]
+        public void ObjectPool_WithoutLimit_DoesNotKeepDestroyedObjectsForever()
+        {
+            int lost = 0;
+            using var pool = new ObjectPool<UnityEngine.GameObject>(
+                () => new UnityEngine.GameObject("Pooled"), UnityEngine.Object.DestroyImmediate, onLost: _ => lost++);
+
+            for (int i = 0; i < 1000; i++)
+                UnityEngine.Object.DestroyImmediate(pool.Rent());
+
+            Assert.LessOrEqual(pool.ActiveCount, 64);
+            Assert.AreEqual(1000, pool.ActiveCount + lost);
+        }
+
+        [Test]
+        public void StorageService_EmptyPrimaryFile_RecoversFromBackup()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "GameCoreEmptySave_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var storage = new StorageService();
+                var opt = StorageOptions.Custom(tempDir);
+                opt.KeepBackup = true;
+                opt.Compress = false;
+                opt.Encrypt = false;
+                storage.Save("list", new List<int> { 1 }, opt);
+                storage.Save("list", new List<int> { 1, 2 }, opt);
+                File.WriteAllBytes(Path.Combine(tempDir, "list.json"), Array.Empty<byte>());
+
+                Assert.IsTrue(storage.TryLoad("list", out List<int> loaded, opt));
+                CollectionAssert.AreEqual(new[] { 1 }, loaded);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
+
+        [Test]
+        public void StorageService_ReadsPlaintextSave_OnlyWhenMigrationIsOn()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "GameCorePlainSave_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var opt = StorageOptions.Custom(tempDir);
+                opt.Encrypt = true;
+                new StorageService().Save("list", new List<int> { 7 }, opt); // no key yet, so written unencrypted
+
+                var strict = new StorageService(encryptor: new AesEncryptor("secret", 1000));
+                Assert.IsFalse(strict.TryLoad("list", out List<int> _, opt));
+
+                var migrating = new StorageService(encryptor: new AesEncryptor("secret", 1000), migratePlaintextSaves: true);
+                Assert.IsTrue(migrating.TryLoad("list", out List<int> loaded, opt));
+                CollectionAssert.AreEqual(new[] { 7 }, loaded);
+
+                migrating.Save("list", loaded, opt);
+                Assert.IsTrue(strict.TryLoad("list", out loaded, opt), "The next save must be encrypted.");
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+            }
+        }
+
         [Test]
         public void StorageService_JsonCompressedEncrypted_RoundTrip_And_BackupRecovery()
         {
@@ -300,6 +377,71 @@ namespace GameCore.Tests
 
             fsm.ChangeStateAsync<DummyState>().GetAwaiter().GetResult();
             Assert.IsTrue(s1.Entered || s2.Entered);
+        }
+
+        private sealed class FailingState : IState
+        {
+            public readonly UniTaskCompletionSource Gate = new();
+            public UniTask EnterAsync(CancellationToken ct) => Gate.Task;
+            public UniTask ExitAsync(CancellationToken ct) => UniTask.CompletedTask;
+        }
+
+        [Test]
+        public void AsyncStateMachine_RunsQueuedTransition_WhenTheCurrentOneFails()
+        {
+            var fsm = new AsyncStateMachine();
+            var failing = new FailingState();
+            var dummy = new DummyState();
+            fsm.AddState(failing);
+            fsm.AddState(dummy);
+
+            var first = fsm.ChangeStateAsync<FailingState>();
+            var queued = fsm.ChangeStateAsync<DummyState>();
+            failing.Gate.TrySetException(new InvalidOperationException("enter failed"));
+
+            Assert.Throws<InvalidOperationException>(() => first.GetAwaiter().GetResult());
+            queued.GetAwaiter().GetResult();
+            Assert.AreSame(dummy, fsm.CurrentState);
+            Assert.IsFalse(fsm.IsTransitioning);
+        }
+
+        private struct PingEvent : IEvent { }
+
+        [Test]
+        public void EventBus_PublishAsync_IsNotDisturbedByAnotherPublishWhileAwaiting()
+        {
+            var bus = new EventBus();
+            var gate = new UniTaskCompletionSource();
+            int firstHits = 0, secondHits = 0;
+            var first = bus.SubscribeAsync<PingEvent>((_, __) => ++firstHits == 1 ? gate.Task : UniTask.CompletedTask);
+            bus.SubscribeAsync<PingEvent>((_, __) => { secondHits++; return UniTask.CompletedTask; });
+
+            var publish = bus.PublishAsync(new PingEvent());
+            first.Dispose();
+            bus.Publish(new PingEvent()); // reaches only the second handler, and rebuilds the shared handler snapshot
+            Assert.AreEqual(1, secondHits);
+
+            gate.TrySetResult();
+            publish.GetAwaiter().GetResult();
+            Assert.AreEqual(2, secondHits, "The awaited publish must still reach the second handler.");
+        }
+
+        [Test]
+        public void EventBus_Publish_ReachesEveryHandler_WhenOneUnsubscribesAndPublishesAgain()
+        {
+            var bus = new EventBus();
+            int secondHits = 0;
+            IDisposable first = null;
+            first = bus.Subscribe<PingEvent>(_ =>
+            {
+                first.Dispose();
+                bus.Publish(new PingEvent());
+            });
+            bus.Subscribe<PingEvent>(_ => secondHits++);
+
+            bus.Publish(new PingEvent());
+
+            Assert.AreEqual(2, secondHits, "Once for the inner and once for the outer publish.");
         }
 
         private sealed class DummyState : IState

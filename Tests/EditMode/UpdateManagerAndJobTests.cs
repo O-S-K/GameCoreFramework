@@ -118,6 +118,19 @@ namespace GameCore.Tests
         }
 
         [Test]
+        public void TickRunner_Every_ReportsTimesThatAddUpToTheRealTime()
+        {
+            using var runner = new TickRunner();
+            float reported = 0f;
+            runner.Every(0.25f, dt => reported += dt, unscaled: false, TickGroup.Gameplay);
+
+            for (int f = 0; f < 101; f++)
+                runner.Tick(0.1f, 0.1f); // 10.1s
+
+            Assert.That(reported, Is.InRange(9.85f - 0.01f, 10.1f + 0.01f), "Only the not yet reported remainder may be missing.");
+        }
+
+        [Test]
         public void ManagedBehaviour_AutoRegistersOnEnableAndUnregistersOnDisable()
         {
             var runner = new TickRunner();

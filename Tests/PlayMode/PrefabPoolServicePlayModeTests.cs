@@ -132,6 +132,21 @@ namespace GameCore.Tests.PlayMode
             Assert.IsTrue(_pool.IsSpawned(reused), "The stale timer from the previous life must not despawn the reused instance.");
         }
 
+        [UnityTest]
+        public IEnumerator DestroyedInstance_IsNoLongerCountedAsActive()
+        {
+            GameObject destroyed = _pool.Spawn(_prefab);
+            GameObject alive = _pool.Spawn(_prefab);
+            _pool.DespawnAfter(destroyed, 100f);
+            Object.Destroy(destroyed);
+            yield return null;
+
+            Assert.AreEqual(1, _pool.ActiveInstanceCount);
+            Assert.IsTrue(_pool.TryGetStats(_prefab, out PoolStats stats));
+            Assert.AreEqual(1, stats.ActiveCount);
+            Assert.IsTrue(_pool.IsSpawned(alive));
+        }
+
         private GameObject Spawn(string group, int maxSize = 0, PoolLimitMode limitMode = PoolLimitMode.Expand)
         {
             return _pool.Spawn(_prefab, Vector3.zero, Quaternion.identity, null, group, maxSize, limitMode);

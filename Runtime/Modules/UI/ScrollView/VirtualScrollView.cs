@@ -108,6 +108,7 @@ namespace GameCore.UI
         {
             EnsureInitialized();
             _data = data ?? Array.Empty<TModel>();
+            var focus = CaptureFocus();
             RecycleAllActive();
             RebuildContentSize();
 
@@ -121,6 +122,28 @@ namespace GameCore.UI
             _lastFirstIndex = int.MinValue;
             _lastEndIndex = int.MinValue;
             RefreshVisibleItems(forceRebind: true);
+            RestoreFocus(focus);
+        }
+
+        // Items change GameObjects when they are recycled, so the selection has to follow the index, not the object.
+        private (int Index, int Child) CaptureFocus()
+        {
+            var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            if (selected == null || !selected.transform.IsChildOf(_content)) return (-1, 0);
+            foreach (var kv in _activeItems)
+            {
+                if (!selected.transform.IsChildOf(kv.Value.transform)) continue;
+                var children = kv.Value.GetComponentsInChildren<Selectable>(true);
+                return (kv.Key, Mathf.Max(0, Array.FindIndex(children, c => c.gameObject == selected)));
+            }
+            return (-1, 0);
+        }
+
+        private void RestoreFocus((int Index, int Child) focus)
+        {
+            if (focus.Index < 0 || !_activeItems.TryGetValue(focus.Index, out var item)) return;
+            var children = item.GetComponentsInChildren<Selectable>(true);
+            if (focus.Child < children.Length) EventSystem.current.SetSelectedGameObject(children[focus.Child].gameObject);
         }
 
         /// <summary>

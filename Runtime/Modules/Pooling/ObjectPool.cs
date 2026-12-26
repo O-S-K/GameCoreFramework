@@ -21,6 +21,9 @@ namespace GameCore.Pooling
         private readonly Func<T> _factory;
         private readonly Action<T> _onDestroy;
         private readonly Action<T> _onForceRecycle;
+        private readonly Action<T> _onLost;
+        private const int MinSweepCount = 64;
+        private int _sweepAtActiveCount = MinSweepCount;
         private int _maxCapacity;
         private readonly PoolLimitMode _limitMode;
 
@@ -39,17 +42,20 @@ namespace GameCore.Pooling
                 _maxCapacity = minCapacity;
         }
 
+        /// <param name="onLost">Called with a Unity object that was destroyed outside the pool. Use it only as a key: its members throw.</param>
         public ObjectPool(
             Func<T> factory,
             Action<T> onDestroy = null,
             int initialCapacity = 16,
             int maxCapacity = 0,
             PoolLimitMode limitMode = PoolLimitMode.Expand,
-            Action<T> onForceRecycle = null)
+            Action<T> onForceRecycle = null,
+            Action<T> onLost = null)
         {
             _factory = factory ?? throw new ArgumentNullException(nameof(factory));
             _onDestroy = onDestroy;
             _onForceRecycle = onForceRecycle;
+            _onLost = onLost;
             _maxCapacity = Math.Max(0, maxCapacity);
             _limitMode = limitMode;
             _inactive = new Stack<T>(initialCapacity);
@@ -78,10 +84,18 @@ namespace GameCore.Pooling
                     item = candidate;
                     break;
                 }
+                if (candidate != null) _onLost?.Invoke(candidate);
             }
 
             if (item == null)
             {
+                // Pools without a limit are swept each time they double, so the cost per rent stays constant.
+                if ((_maxCapacity > 0 && TotalCount >= _maxCapacity) || _activeNodes.Count >= _sweepAtActiveCount)
+                {
+                    RemoveDestroyedActive();
+                    _sweepAtActiveCount = Math.Max(MinSweepCount, _activeNodes.Count * 2);
+                }
+
                 if (_maxCapacity > 0 && TotalCount >= _maxCapacity)
                 {
                     if (_limitMode == PoolLimitMode.ReturnNull)
@@ -143,6 +157,25 @@ namespace GameCore.Pooling
             }
 
             _inactive.Push(item);
+        }
+
+        /// <summary>Drops rented Unity objects that were destroyed (e.g. together with their parent). They are never returned and would hold their slot forever.</summary>
+        public void RemoveDestroyedActive()
+        {
+            var node = _activeOrder.First;
+            while (node != null)
+            {
+                var next = node.Next;
+                if (node.Value.Equals(null))
+                {
+                    var lost = node.Value;
+                    _activeNodes.Remove(lost);
+                    _activeOrder.Remove(node);
+                    ReleaseNode(node);
+                    _onLost?.Invoke(lost);
+                }
+                node = next;
+            }
         }
 
         private void ReleaseNode(LinkedListNode<T> node)

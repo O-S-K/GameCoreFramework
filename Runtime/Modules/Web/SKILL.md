@@ -19,7 +19,8 @@ var cfg = await Core.Web.GetJsonAsync<LiveEventConfig>(
     WebRequestOptions.Cached(ttlSeconds: 600),
     ct);
 
-// 2. Call Cloudflare Workers / REST API (POST JSON + Auth Header + Exponential Retry)
+// 2. Call Cloudflare Workers / REST API (POST JSON + Auth Header). Sent once: a lost response does not mean the server did nothing.
+//    Only for endpoints that are safe to call twice, ask for retries: new WebRequestOptions { MaxRetries = 2 }
 Core.Web.SetDefaultHeader("Authorization", $"Bearer {token}");
 var res = await Core.Web.PostJsonAsync<ClaimReq, ClaimRes>("https://api.mygame.com/claim", req, ct: ct);
 
@@ -31,7 +32,7 @@ bannerImage.sprite = banner;
 // Or use an AssetHandle directly (remember to Dispose!)
 using var texHandle = await Core.Web.LoadTextureAsync(avatarUrl, WebRequestOptions.Cached(3600), ct);
 
-// 4. Download a large file to disk (writes a .tmp file, then moves it atomically; reports progress)
+// 4. Download a large file to disk (writes a .tmp file, then moves it atomically; reports progress). TimeoutSeconds = longest wait without data, not the total time
 bool ok = await Core.Web.DownloadFileAsync("https://cdn.mygame.com/patch/data.bin", localPath, progress, ct: ct);
 
 // 5. Clear the disk cache when needed

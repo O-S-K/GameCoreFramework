@@ -48,6 +48,8 @@ Core.Storage.DeleteAll(slot1);
 - Client-side encryption stops casual save editing only. Anything valuable (currency, purchases) must be validated server-side.
 - `GameCoreRoot`'s `Encryption Key` field is stored in plain text in the scene: use it for prototypes, not for shipped builds.
 
+- `Encrypt = true` without a key writes plain saves and logs an error. To add a key to a game that already shipped without one, install with `migratePlaintextSaves: true` (or tick **Migrate Plaintext Saves**): old saves are read and encrypted on the next save. While it is on, players can replace an encrypted save with an edited plain one.
+
 ## Pitfalls to Avoid
 - Do NOT call `SaveAsync` every time a player picks up 1 coin in a loop; use `IAutoSaveService.MarkDirty(...)`.
 - Always implement `IVersionedData` on long-lived save models so `ISaveMigrator` can upgrade old player saves safely.

@@ -59,6 +59,17 @@ namespace GameCore.Tests
         private sealed class TestBannerPopupView : UIViewBase { }
         private sealed class TestThirdPopupView : UIViewBase { }
 
+        private sealed class TestHomeScreenView : UIViewBase
+        {
+            public object ShownModel;
+            protected override UniTask OnWillShowAsync(object model, CancellationToken ct)
+            {
+                ShownModel = model;
+                return UniTask.CompletedTask;
+            }
+        }
+        private sealed class TestShopScreenView : UIViewBase { }
+
         private sealed class TestUpgradeModel
         {
             public readonly int Level;
@@ -84,7 +95,7 @@ namespace GameCore.Tests
             }
         }
 
-        private static (ServiceContainer container, UIService ui, List<GameObject> prefabs) CreateTestUi(IUITransition transition)
+        private static (ServiceContainer container, UIService ui, List<GameObject> prefabs) CreateTestUi(IUITransition transition, IEventBus eventBus = null)
         {
             var prefabs = new List<GameObject>();
             var catalog = new DictionaryUIViewCatalog();
@@ -100,13 +111,24 @@ namespace GameCore.Tests
                 return go;
             }
 
+            void MakeScreenPrefab<T>(string name) where T : UIViewBase
+            {
+                var view = MakePrefab<T>(name).GetComponent<T>();
+                using var so = new UnityEditor.SerializedObject(view);
+                so.FindProperty("_layer").intValue = (int)UILayer.Screen;
+                so.FindProperty("_closePolicy").intValue = (int)ViewClosePolicy.DestroyAndRelease;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+
             MakePrefab<TestUpgradePopupView>("PF_TestUpgrade");
             MakePrefab<TestBannerPopupView>("PF_TestBanner");
             MakePrefab<TestThirdPopupView>("PF_TestThird");
+            MakeScreenPrefab<TestHomeScreenView>("PF_TestHome");
+            MakeScreenPrefab<TestShopScreenView>("PF_TestShop");
 
             var container = new ServiceContainer();
             var assets = new ResourcesAssetProvider();
-            var ui = new UIService(container, assets, catalog, UIRootConfig.LandscapeOverlay, transition);
+            var ui = new UIService(container, assets, catalog, UIRootConfig.LandscapeOverlay, transition, eventBus);
             ui.Initialize();
             return (container, ui, prefabs);
         }
@@ -238,6 +260,64 @@ namespace GameCore.Tests
 
                 Assert.IsTrue(ui.IsOpen<TestThirdPopupView>(), "Queued popup must pump after replacing popup closes (no zombie on Popup stack).");
                 Assert.AreEqual(0, ui.PendingPopupCount);
+            }
+            finally
+            {
+                Cleanup(container, ui, prefabs);
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator GoBack_ReloadsAPreviousScreenThatWasDestroyedOnHide() => UniTask.ToCoroutine(async () =>
+        {
+            var (container, ui, prefabs) = CreateTestUi(new ControllableTransition());
+            try
+            {
+                var replace = UIOpenOptions.Default;
+                replace.HidePreviousOnSameLayer = true;
+                await ui.OpenAsync<TestHomeScreenView>("home model");
+                await ui.OpenAsync<TestShopScreenView>(options: replace);
+                Assert.IsFalse(ui.TryGet<TestHomeScreenView>(out _), "DestroyAndRelease removes the hidden screen.");
+
+                bool cancelled = false;
+                try { await ui.GoBackAsync(new CancellationToken(true)); }
+                catch (OperationCanceledException) { cancelled = true; }
+                Assert.IsTrue(cancelled);
+                Assert.IsTrue(ui.IsOpen<TestShopScreenView>(), "A cancelled back stays on the current screen.");
+
+                Assert.IsTrue(await ui.GoBackAsync(), "The cancelled back must not use up a history step.");
+
+                Assert.IsTrue(ui.IsOpen<TestHomeScreenView>());
+                Assert.AreEqual("home model", ui.Get<TestHomeScreenView>().ShownModel);
+                Assert.IsFalse(ui.IsOpen<TestShopScreenView>());
+                Assert.IsFalse(await ui.GoBackAsync(), "Home is the first screen.");
+            }
+            finally
+            {
+                Cleanup(container, ui, prefabs);
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator SceneUnload_ClosesSceneBoundPopup_AndOpensTheQueuedOne() => UniTask.ToCoroutine(async () =>
+        {
+            var bus = new EventBus();
+            var (container, ui, prefabs) = CreateTestUi(new ControllableTransition(), bus);
+            try
+            {
+                await ui.OpenAsync<TestBannerPopupView>();
+                using (var so = new UnityEditor.SerializedObject(ui.Get<TestBannerPopupView>()))
+                {
+                    so.FindProperty("_isSceneBound").boolValue = true;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+                await ui.EnqueueAsync<TestUpgradePopupView>();
+                Assert.AreEqual(1, ui.PendingPopupCount);
+
+                bus.Publish(new SceneUnloadingEvent("Battle"));
+
+                Assert.IsFalse(ui.IsOpen<TestBannerPopupView>());
+                Assert.IsTrue(ui.IsOpen<TestUpgradePopupView>());
             }
             finally
             {

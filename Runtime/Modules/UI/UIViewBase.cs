@@ -53,7 +53,7 @@ namespace GameCore.UI
     /// <summary>
     /// Dumb View base class. Supports HideAndCache, CanvasToggle (zero LayoutRebuild on reopen), and DestroyAndRelease.
     /// </summary>
-    public abstract class UIViewBase : MonoBehaviour, IUIView
+    public abstract class UIViewBase : MonoBehaviour, IUIView, IUIFocusTarget
     {
         [SerializeField] private UILayer _layer = UILayer.Popup;
         [SerializeField] private ViewClosePolicy _closePolicy = ViewClosePolicy.HideAndCache;
@@ -63,6 +63,10 @@ namespace GameCore.UI
         [SerializeField] private bool _useBackdrop = false;
         [SerializeField] private bool _closeOnBackdropClick = false;
         [SerializeField] private Color _backdropColor = new Color(0f, 0f, 0f, 0.62f);
+
+        [Header("Keyboard / Gamepad")]
+        [Tooltip("Selected first when the view opens. Empty: the first usable button, toggle, slider...")]
+        [SerializeField] private Selectable _defaultFocus;
 
         private IUITransition _defaultTransition;
         private Canvas _selfCanvas;
@@ -78,6 +82,7 @@ namespace GameCore.UI
         public virtual bool CloseOnBackdropClick => _closeOnBackdropClick;
         public virtual Color BackdropColor => _backdropColor;
         public virtual IUITransition CustomTransition => null;
+        public virtual GameObject DefaultFocus => _defaultFocus != null ? _defaultFocus.gameObject : null;
 
         internal void SetDefaultTransition(IUITransition transition) => _defaultTransition = transition;
 

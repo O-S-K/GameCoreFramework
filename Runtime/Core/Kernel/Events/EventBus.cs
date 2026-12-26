@@ -87,10 +87,10 @@ namespace GameCore.Kernel
         private sealed class Channel<T> : IChannel where T : struct, IEvent
         {
             private readonly List<Action<T>> _syncHandlers = new(8);
-            private readonly List<Action<T>> _syncSnapshot = new(8);
+            private Action<T>[] _syncSnapshot = Array.Empty<Action<T>>();
 
             private readonly List<Func<T, CancellationToken, UniTask>> _asyncHandlers = new(4);
-            private readonly List<Func<T, CancellationToken, UniTask>> _asyncSnapshot = new(4);
+            private Func<T, CancellationToken, UniTask>[] _asyncSnapshot = Array.Empty<Func<T, CancellationToken, UniTask>>();
 
             private readonly ILogService _log;
             private bool _hasLast;
@@ -143,6 +143,27 @@ namespace GameCore.Kernel
                 return new EventChannelDebugInfo(typeof(T), handlers, _syncHandlers.Count, _hasLast, _hasLast ? (object)_lastEvent : null);
             }
 
+            // A changed handler list gets a new array; the old one is never touched, because an outer publish may still be going through it.
+            private Action<T>[] GetSyncSnapshot()
+            {
+                if (_syncDirty)
+                {
+                    _syncSnapshot = _syncHandlers.ToArray();
+                    _syncDirty = false;
+                }
+                return _syncSnapshot;
+            }
+
+            private Func<T, CancellationToken, UniTask>[] GetAsyncSnapshot()
+            {
+                if (_asyncDirty)
+                {
+                    _asyncSnapshot = _asyncHandlers.ToArray();
+                    _asyncDirty = false;
+                }
+                return _asyncSnapshot;
+            }
+
             public void PublishSync(in T evt, bool sticky)
             {
                 if (sticky)
@@ -153,31 +174,19 @@ namespace GameCore.Kernel
 
                 if (_syncHandlers.Count > 0)
                 {
-                    if (_syncDirty)
+                    var handlers = GetSyncSnapshot();
+                    for (int i = 0; i < handlers.Length; i++)
                     {
-                        _syncSnapshot.Clear();
-                        _syncSnapshot.AddRange(_syncHandlers);
-                        _syncDirty = false;
-                    }
-
-                    for (int i = 0; i < _syncSnapshot.Count; i++)
-                    {
-                        try { _syncSnapshot[i].Invoke(evt); }
+                        try { handlers[i].Invoke(evt); }
                         catch (Exception ex) { LogError(ex); }
                     }
                 }
 
                 if (_asyncHandlers.Count > 0)
                 {
-                    if (_asyncDirty)
-                    {
-                        _asyncSnapshot.Clear();
-                        _asyncSnapshot.AddRange(_asyncHandlers);
-                        _asyncDirty = false;
-                    }
-
-                    for (int i = 0; i < _asyncSnapshot.Count; i++)
-                        InvokeAsyncSafe(_asyncSnapshot[i], evt, CancellationToken.None).Forget();
+                    var handlers = GetAsyncSnapshot();
+                    for (int i = 0; i < handlers.Length; i++)
+                        InvokeAsyncSafe(handlers[i], evt, CancellationToken.None).Forget();
                 }
             }
 
@@ -191,33 +200,21 @@ namespace GameCore.Kernel
 
                 if (_syncHandlers.Count > 0)
                 {
-                    if (_syncDirty)
+                    var handlers = GetSyncSnapshot();
+                    for (int i = 0; i < handlers.Length; i++)
                     {
-                        _syncSnapshot.Clear();
-                        _syncSnapshot.AddRange(_syncHandlers);
-                        _syncDirty = false;
-                    }
-
-                    for (int i = 0; i < _syncSnapshot.Count; i++)
-                    {
-                        try { _syncSnapshot[i].Invoke(evt); }
+                        try { handlers[i].Invoke(evt); }
                         catch (Exception ex) { LogError(ex); }
                     }
                 }
 
                 if (_asyncHandlers.Count > 0)
                 {
-                    if (_asyncDirty)
-                    {
-                        _asyncSnapshot.Clear();
-                        _asyncSnapshot.AddRange(_asyncHandlers);
-                        _asyncDirty = false;
-                    }
-
-                    for (int i = 0; i < _asyncSnapshot.Count; i++)
+                    var handlers = GetAsyncSnapshot();
+                    for (int i = 0; i < handlers.Length; i++)
                     {
                         ct.ThrowIfCancellationRequested();
-                        await InvokeAsyncSafe(_asyncSnapshot[i], evt, ct);
+                        await InvokeAsyncSafe(handlers[i], evt, ct);
                     }
                 }
             }
@@ -225,9 +222,9 @@ namespace GameCore.Kernel
             public void Clear()
             {
                 _syncHandlers.Clear();
-                _syncSnapshot.Clear();
+                _syncSnapshot = Array.Empty<Action<T>>();
                 _asyncHandlers.Clear();
-                _asyncSnapshot.Clear();
+                _asyncSnapshot = Array.Empty<Func<T, CancellationToken, UniTask>>();
                 _syncDirty = false;
                 _asyncDirty = false;
                 ClearLast();

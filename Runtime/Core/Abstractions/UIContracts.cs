@@ -135,6 +135,31 @@ namespace GameCore.Abstractions
         UniTask HideAsync(CancellationToken ct);
     }
 
+    /// <summary>Optional on a view: what keyboard / gamepad focus starts on. Without it, the first usable Selectable.</summary>
+    public interface IUIFocusTarget
+    {
+        GameObject DefaultFocus { get; }
+    }
+
+    public enum UIFocusMode : byte
+    {
+        /// <summary>The UI service leaves the EventSystem selection alone (default).</summary>
+        Off = 0,
+        /// <summary>Mouse or touch: nothing stays selected, except a text field or an open dropdown list.</summary>
+        Pointer = 1,
+        /// <summary>Keyboard or gamepad: something in the top popup (or screen) is always selected.</summary>
+        Navigation = 2
+    }
+
+    /// <summary>Keyboard / gamepad focus of the UI service. com.gamecore.input drives it; set FocusMode yourself without it.</summary>
+    public interface IUIFocusService
+    {
+        UIFocusMode FocusMode { get; set; }
+        /// <summary>True while a view transition (or SetInputBlocked) blocks input.</summary>
+        bool IsInputBlocked { get; }
+        bool HasOpenPopup { get; }
+    }
+
     public interface IUIPresenter : IDisposable
     {
         UniTask AttachAndOpenAsync(IUIView view, object model, IAssetScope viewAssets, CancellationToken viewToken);

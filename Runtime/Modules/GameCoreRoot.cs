@@ -35,6 +35,9 @@ namespace GameCore
         [Tooltip("Convenience for prototypes only: this passphrase is stored in plain text inside the scene file. " +
                  "For shipped builds leave it empty and register an ISaveKeyProvider (or set GameCoreRoot.RuntimeSaveKeyProvider).")]
         [SerializeField] private string _encryptionKey = "";
+        [Tooltip("Turn on when an update adds a save key to a game that shipped without one: old unencrypted saves are still read, and encrypted on the next save. " +
+                 "While on, players can replace an encrypted save with an edited plain one.")]
+        [SerializeField] private bool _migratePlaintextSaves = false;
 
         [Header("3. Audio")]
         [SerializeField] private bool _enableAudio = true;
@@ -130,7 +133,7 @@ namespace GameCore
                 string resolvedKey = !string.IsNullOrEmpty(_encryptionKey)
                     ? _encryptionKey
                     : (RuntimeSaveKeyProvider != null ? RuntimeSaveKeyProvider() : string.Empty);
-                container.Install(new StorageModuleInstaller(resolvedKey, opt));
+                container.Install(new StorageModuleInstaller(resolvedKey, opt, migratePlaintextSaves: _migratePlaintextSaves));
             }
 
             if (_enablePooling)

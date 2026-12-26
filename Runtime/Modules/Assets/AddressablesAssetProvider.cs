@@ -264,20 +264,25 @@ namespace GameCore.Assets
         public async UniTask<long> GetDownloadSizeAsync(string keyOrLabel, CancellationToken ct = default)
         {
             if (string.IsNullOrEmpty(keyOrLabel)) return 0L;
+            try
+            {
+                return await FetchDownloadSizeAsync(keyOrLabel, ct);
+            }
+            catch (Exception ex) when (ex is InvalidKeyException || ex.InnerException is InvalidKeyException) // wrapped while Addressables is still starting
+            {
+                _log?.Warn($"GetDownloadSizeAsync: '{keyOrLabel}' is not in the catalog: {ex.Message}", "Assets");
+                return 0L;
+            }
+        }
+
+        private static async UniTask<long> FetchDownloadSizeAsync(string keyOrLabel, CancellationToken ct)
+        {
             var sizeOp = Addressables.GetDownloadSizeAsync(keyOrLabel);
             try
             {
                 long size = await AwaitHandleAsync(sizeOp, ct);
-                return sizeOp.Status == AsyncOperationStatus.Succeeded && size > 0 ? size : 0L;
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                _log?.Warn($"GetDownloadSizeAsync failed for '{keyOrLabel}': {ex.Message}", "Assets");
-                return 0L;
+                ThrowIfFailed(sizeOp);
+                return Math.Max(0L, size);
             }
             finally
             {
@@ -288,7 +293,8 @@ namespace GameCore.Assets
 
         public async UniTask DownloadDependenciesAsync(string keyOrLabel, IProgress<float> progress = null, CancellationToken ct = default)
         {
-            long size = await GetDownloadSizeAsync(keyOrLabel, ct);
+            if (string.IsNullOrEmpty(keyOrLabel)) return;
+            long size = await FetchDownloadSizeAsync(keyOrLabel, ct);
             if (size <= 0)
             {
                 progress?.Report(1f);
@@ -299,6 +305,7 @@ namespace GameCore.Assets
             try
             {
                 await AwaitHandleAsync(downloadOp, progress, ct);
+                ThrowIfFailed(downloadOp);
                 progress?.Report(1f);
             }
             finally
@@ -315,6 +322,7 @@ namespace GameCore.Assets
             try
             {
                 catalogsToUpdate = await AwaitHandleAsync(checkOp, ct);
+                ThrowIfFailed(checkOp);
             }
             catch (OperationCanceledException)
             {
@@ -340,6 +348,7 @@ namespace GameCore.Assets
             try
             {
                 var updated = await AwaitHandleAsync(updateOp, ct);
+                ThrowIfFailed(updateOp);
                 return updated?.Count ?? catalogsToUpdate.Count;
             }
             catch (OperationCanceledException)
@@ -547,7 +556,12 @@ namespace GameCore.Assets
                 progress?.Report(op.PercentComplete);
                 await UniTask.Yield(PlayerLoopTiming.Update, ct);
             }
-            progress?.Report(1f);
+        }
+
+        private static void ThrowIfFailed(AsyncOperationHandle op)
+        {
+            if (op.Status != AsyncOperationStatus.Succeeded)
+                throw op.OperationException ?? new InvalidOperationException($"Addressables operation '{op.DebugName}' failed.");
         }
 
         private void ReleaseCacheEntry(CacheEntry entry)

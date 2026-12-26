@@ -36,6 +36,14 @@ namespace GameCore.Storage
             WriteAtomicLocked(dir, path, data, options.KeepBackup);
         }
 
+        /// <summary>Resolves the path now (Unity paths are main-thread only) and returns the write, which may run on any thread.</summary>
+        internal Action PrepareWrite(string key, byte[] data, StorageOptions options)
+        {
+            string dir = ResolveDirectory(options);
+            string path = ResolveFilePath(dir, key, options);
+            return () => WriteAtomicLocked(dir, path, data, options.KeepBackup);
+        }
+
         public byte[] ReadBytes(string key, StorageOptions options)
         {
             string dir = ResolveDirectory(options);

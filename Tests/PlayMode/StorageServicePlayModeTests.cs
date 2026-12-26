@@ -87,7 +87,47 @@ namespace GameCore.Tests.PlayMode
             var (found, loaded) = await storage.TryLoadAsync<ProfileSave>("profile", Options);
             Assert.IsTrue(found, "Overlapping writes must never leave a corrupt or half-written save behind.");
             Assert.AreEqual("Hero", loaded.PlayerName);
-            Assert.That(loaded.Coins, Is.InRange(0, saves.Length - 1));
+            Assert.AreEqual(saves.Length - 1, loaded.Coins, "The save requested last must win.");
+        });
+
+        private sealed class HeldCompressor : ICompressor
+        {
+            private readonly GZipCompressor _gzip = new();
+            public readonly System.Threading.ManualResetEventSlim Release = new(false);
+            private int _calls;
+
+            public byte[] Compress(byte[] rawBytes)
+            {
+                if (System.Threading.Interlocked.Increment(ref _calls) == 1) Release.Wait(5000);
+                return _gzip.Compress(rawBytes);
+            }
+
+            public byte[] Decompress(byte[] compressedBytes) => _gzip.Decompress(compressedBytes);
+        }
+
+        [UnityTest]
+        public IEnumerator SlowSaveAsync_NeverOverwritesALaterSaveOrDelete() => UniTask.ToCoroutine(async () =>
+        {
+            var options = Options;
+            options.Encrypt = false;
+
+            var compressor = new HeldCompressor();
+            var storage = new StorageService(compressor: compressor);
+            var slow = storage.SaveAsync("profile", new ProfileSave { Coins = 1 }, options);
+            await UniTask.Delay(100, ignoreTimeScale: true); // let the background save reach the compressor
+            Assert.IsTrue(storage.Save("profile", new ProfileSave { Coins = 2 }, options));
+            compressor.Release.Set();
+            Assert.IsTrue(await slow);
+            Assert.AreEqual(2, storage.Load<ProfileSave>("profile", options: options).Coins);
+
+            compressor = new HeldCompressor();
+            storage = new StorageService(compressor: compressor);
+            slow = storage.SaveAsync("profile", new ProfileSave { Coins = 3 }, options);
+            await UniTask.Delay(100, ignoreTimeScale: true);
+            storage.DeleteAll(options);
+            compressor.Release.Set();
+            await slow;
+            Assert.IsFalse(storage.Exists("profile", options), "A save from before the wipe must not come back.");
         });
     }
 }

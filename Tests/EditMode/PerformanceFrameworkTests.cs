@@ -29,6 +29,7 @@ namespace GameCore.Tests
             public int SaveCount;
             public string LastKey;
             public object LastValue;
+            public UniTask<bool>? AsyncResult;
 
             public void RegisterSerializer(ISerializer serializer) { }
             public void RegisterBackend(IStorageBackend backend) { }
@@ -43,7 +44,8 @@ namespace GameCore.Tests
 
             public UniTask<bool> SaveAsync<T>(string key, T data, StorageOptions? options = null, CancellationToken ct = default)
             {
-                return UniTask.FromResult(Save(key, data, options));
+                bool saved = Save(key, data, options);
+                return AsyncResult ?? UniTask.FromResult(saved);
             }
 
             public bool TryLoad<T>(string key, out T data, StorageOptions? options = null) { data = default; return false; }
@@ -162,6 +164,59 @@ namespace GameCore.Tests
             Assert.AreEqual(1, storage.SaveCount, "Should flush exactly once after debounce.");
             Assert.AreEqual("meta", storage.LastKey);
             Assert.AreEqual(600, storage.LastValue);
+        }
+
+        [Test]
+        public void AutoSaveService_RetriesASaveThatFailed()
+        {
+            var storage = new FakeStorageService { AsyncResult = UniTask.FromResult(false) };
+            using var autoSave = new AutoSaveService(storage);
+            autoSave.MarkDirty("meta", () => 1, debounceSeconds: 0.5f);
+
+            autoSave.UnscaledTick(1f);
+            Assert.AreEqual(1, storage.SaveCount);
+
+            storage.AsyncResult = null;
+            autoSave.UnscaledTick(60f);
+            Assert.AreEqual(2, storage.SaveCount, "A failed save must be tried again.");
+
+            autoSave.UnscaledTick(60f);
+            Assert.AreEqual(2, storage.SaveCount);
+        }
+
+        [Test]
+        public void AutoSaveService_FlushImmediate_SavesAgainWhatIsStillInFlight()
+        {
+            var pending = new UniTaskCompletionSource<bool>();
+            var storage = new FakeStorageService { AsyncResult = pending.Task };
+            using var autoSave = new AutoSaveService(storage);
+            int gold = 1;
+            autoSave.MarkDirty("meta", () => gold, debounceSeconds: 0.5f);
+            autoSave.UnscaledTick(1f);
+
+            gold = 2;
+            autoSave.FlushAllImmediate();
+            Assert.AreEqual(2, storage.SaveCount, "The app may be killed before the background save lands.");
+            Assert.AreEqual(2, storage.LastValue);
+
+            pending.TrySetResult(true);
+            autoSave.FlushAllImmediate();
+            Assert.AreEqual(2, storage.SaveCount);
+        }
+
+        [Test]
+        public void AutoSaveService_FlushImmediate_OneBrokenProviderDoesNotStopTheOthers()
+        {
+            var storage = new FakeStorageService();
+            var autoSave = new AutoSaveService(storage);
+            autoSave.MarkDirty<int>("broken", () => throw new InvalidOperationException("broken provider"));
+            autoSave.MarkDirty("meta", () => 5);
+
+            UnityEngine.TestTools.LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("broken provider"));
+            autoSave.FlushAllImmediate();
+
+            Assert.AreEqual("meta", storage.LastKey);
+            Assert.AreEqual(1, storage.SaveCount);
         }
 
         [Test]

@@ -12,6 +12,8 @@ GameCore gồm **một framework lõi** và các **package đi kèm**, mỗi pac
 | [GameCoreUIAnimation](https://github.com/O-S-K/GameCoreUIAnimation) `com.gamecore.uianimation` | Animation UI không GC: timeline, spring, preset, xem trước trong Edit Mode, button juice; tự làm transition cho UI của GameCore | Bắt buộc | 6000.0 | 2.1.0 |
 | [GameCoreUIParticle](https://github.com/O-S-K/GameCoreUIParticle) `com.gamecore.uiparticle` | Particle vẽ bằng uGUI (không cần camera/canvas phụ), 12 kiểu xu bay về ví, số chạy, "+N", style asset | Không (tự nối khi có) | 2022.3 | 0.4.0 |
 | [GameCoreTutorial](https://github.com/O-S-K/GameCoreTutorial) `com.gamecore.tutorial` | Tutorial: lớp tối khoét lỗ, bàn tay/mũi tên/kéo/vuốt, khung thoại, chuỗi bước bằng asset, checkpoint, trigger, chống kẹt | Không (tự nối khi có) | 2022.3 | 0.2.0 |
+| [GameCoreInput](https://github.com/O-S-K/GameCoreInput) `com.gamecore.input` | Cảm ứng, bàn phím/chuột và tay cầm (Xbox, PlayStation, Switch): nhận diện thiết bị, focus cho menu, tên nút, đổi phím, rung | Bắt buộc | 2022.3 | 0.1.0 |
+| [GameCorePlatform](https://github.com/O-S-K/GameCorePlatform) `com.gamecore.platform` | Thành tựu, bảng xếp hạng, cloud save, overlay: Steam (qua Steamworks.NET), chỗ khác chạy local | Bắt buộc | 2022.3 | 0.1.0 |
 | [GameCoreDemos](https://github.com/O-S-K/GameCoreDemos) | Project mẫu: FPS Arena, Survivor.io, Match-3, Quests (dùng tất cả package trên) | — | 6000.3 | — |
 
 Tất cả đã được kiểm trên **Unity 6000.3**. Các package ghi tối thiểu 2022.3 chưa được chạy thử trên 2022.3.
@@ -30,7 +32,9 @@ Thêm vào `Packages/manifest.json`, chỉ giữ các dòng cần dùng:
     "com.gamecore.security": "https://github.com/O-S-K/GameCoreSecurity.git",
     "com.gamecore.uianimation": "https://github.com/O-S-K/GameCoreUIAnimation.git",
     "com.gamecore.uiparticle": "https://github.com/O-S-K/GameCoreUIParticle.git",
-    "com.gamecore.tutorial": "https://github.com/O-S-K/GameCoreTutorial.git"
+    "com.gamecore.tutorial": "https://github.com/O-S-K/GameCoreTutorial.git",
+    "com.gamecore.input": "https://github.com/O-S-K/GameCoreInput.git",
+    "com.gamecore.platform": "https://github.com/O-S-K/GameCorePlatform.git"
   }
 }
 ```
@@ -55,6 +59,8 @@ Thêm vào `Packages/manifest.json`, chỉ giữ các dòng cần dùng:
 | Popup/màn hình có chuyển động đẹp | + UIAnimation |
 | Phần thưởng có xu bay, hiệu ứng UI | + UIParticle |
 | Hướng dẫn người chơi mới | + Tutorial |
+| PC, tay cầm, đổi phím | + Input |
+| Phát hành trên Steam | + Platform |
 
 ## Các package nối với nhau thế nào
 
@@ -65,7 +71,7 @@ Không package nào bắt buộc package khác ngoài framework. Khi có mặt c
 | UIParticle + framework | `Core.Get<IUIParticleFx>()`, âm thanh khi xu tới qua `IAudioService`, sự kiện trên `IEventBus`, trang Hub *Packages › UI Particle* |
 | Tutorial + framework | `Core.Get<ITutorialService>()`, tiến độ tutorial lưu qua `IStorageService`, sự kiện `TutorialStepStartedEvent` / `TutorialEndedEvent`, trang Hub *Packages › Tutorial* |
 | UIAnimation + framework | Transition của `IUIService` dùng animation của UIAnimation |
-| Security + framework | Có thể lấy khoá mã hoá save từ Security: `new StorageModuleInstaller(GameCoreSecurityConfigSO.ResolveActiveBundleKey())` (xem Demo 3) |
+| Security + framework | Có thể lấy khoá mã hoá save từ Security: `new StorageModuleInstaller(GameCoreRoot.RuntimeSaveKeyProvider?.Invoke())` (xem Demo 3) |
 | UIParticle + Tutorial | Tutorial chỉ vào nút nhận thưởng, xu bay về ví khi người chơi bấm (xem Demo 4) |
 
 ## Trang settings trên Hub
@@ -88,4 +94,6 @@ Package Manager › tên package › **Samples**.
 | Security | README › Features; menu *GameCore › Security › Setup & Build Wizard (1-Click)* |
 | UIAnimation | README; menu *GameCore › UI Animation › Open Timeline Studio Window* |
 | UIParticle | README › Coin flight styles; sample *Demo* (Coin Lab) |
+| Input | README › Quick start |
+| Platform | README › Use, Cloud saves |
 | Tutorial | README › Quick start, Real-game situations; sample *Demo* (`TutorialDemo.unity`) |

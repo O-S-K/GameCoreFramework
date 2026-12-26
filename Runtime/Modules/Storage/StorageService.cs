@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using GameCore.Abstractions;
@@ -20,6 +22,12 @@ namespace GameCore.Storage
         private readonly IEncryptor _encryptor;
         private readonly IReadOnlyList<ISaveMigrator> _migrators;
         private readonly ILogService _log;
+        private readonly bool _migratePlaintextSaves;
+
+        private sealed class WriteOrder { public long Written; }
+        private readonly ConcurrentDictionary<string, WriteOrder> _writeOrders = new();
+        private long _writeSequence;
+        private bool _reportedMissingKey;
 
         public StorageOptions DefaultOptions { get; set; }
 
@@ -28,8 +36,10 @@ namespace GameCore.Storage
             ICompressor compressor = null,
             IEncryptor encryptor = null,
             IReadOnlyList<ISaveMigrator> migrators = null,
-            ILogService log = null)
+            ILogService log = null,
+            bool migratePlaintextSaves = false)
         {
+            _migratePlaintextSaves = migratePlaintextSaves;
             DefaultOptions = defaultOptions ?? StorageOptions.Default;
             _compressor = compressor ?? new GZipCompressor();
             _encryptor = encryptor ?? new NoOpEncryptor();
@@ -66,11 +76,14 @@ namespace GameCore.Storage
         public bool Save<T>(string key, T data, StorageOptions? options = null)
         {
             var opt = NormalizeOptionsForPlatform(options ?? DefaultOptions);
+            ReportMissingKey(key, opt);
             try
             {
+                long sequence = Interlocked.Increment(ref _writeSequence);
                 byte[] serialized = ResolveSerializer(opt.Format).Serialize(data);
                 byte[] payload = ApplyPostSerializePipeline(serialized, opt);
-                ResolveBackend(opt.Location).WriteBytes(key, payload, opt);
+                var backend = ResolveBackend(opt.Location);
+                WriteInOrder(GetWriteOrder(key, opt), sequence, () => backend.WriteBytes(key, payload, opt));
                 return true;
             }
             catch (Exception ex)
@@ -111,8 +124,12 @@ namespace GameCore.Storage
         public async UniTask<bool> SaveAsync<T>(string key, T data, StorageOptions? options = null, CancellationToken ct = default)
         {
             var opt = NormalizeOptionsForPlatform(options ?? DefaultOptions);
+            ReportMissingKey(key, opt);
             try
             {
+                var order = GetWriteOrder(key, opt);
+                long sequence = Interlocked.Increment(ref _writeSequence);
+
                 // Serialize on caller thread for thread-safe snapshot of mutable game state
                 byte[] serialized = ResolveSerializer(opt.Format).Serialize(data);
 
@@ -135,7 +152,25 @@ namespace GameCore.Storage
                 }
 #endif
 
-                await ResolveBackend(opt.Location).WriteBytesAsync(key, payload, opt, ct);
+                var backend = ResolveBackend(opt.Location);
+#if !UNITY_WEBGL
+                if (backend is LocalFileBackend local)
+                {
+                    Action write = local.PrepareWrite(key, payload, opt);
+                    await UniTask.RunOnThreadPool(() =>
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        WriteInOrder(order, sequence, write);
+                    }, cancellationToken: ct);
+                    return true;
+                }
+#endif
+                // shortcut: a backend that writes in the background itself can still finish after a later Save, order its writes there if one is added
+                if (!IsSuperseded(order, sequence))
+                {
+                    await backend.WriteBytesAsync(key, payload, opt, ct);
+                    lock (order) order.Written = Math.Max(order.Written, sequence);
+                }
                 return true;
             }
             catch (OperationCanceledException)
@@ -206,12 +241,20 @@ namespace GameCore.Storage
         public void Delete(string key, StorageOptions? options = null)
         {
             var opt = NormalizeOptionsForPlatform(options ?? DefaultOptions);
-            ResolveBackend(opt.Location).Delete(key, opt);
+            var backend = ResolveBackend(opt.Location);
+            WriteInOrder(GetWriteOrder(key, opt), Interlocked.Increment(ref _writeSequence), () => backend.Delete(key, opt));
         }
 
         public void DeleteAll(StorageOptions? options = null)
         {
             var opt = NormalizeOptionsForPlatform(options ?? DefaultOptions);
+            long sequence = Interlocked.Increment(ref _writeSequence);
+            string scope = GetScopeKey(opt);
+            foreach (var kv in _writeOrders)
+            {
+                if (!kv.Key.StartsWith(scope, StringComparison.Ordinal)) continue;
+                lock (kv.Value) kv.Value.Written = Math.Max(kv.Value.Written, sequence);
+            }
             ResolveBackend(opt.Location).DeleteAll(opt);
         }
 
@@ -268,7 +311,8 @@ namespace GameCore.Storage
             var opt = NormalizeOptionsForPlatform(options ?? DefaultOptions);
             try
             {
-                ResolveBackend(opt.Location).WriteBytes(key, rawBytes, opt);
+                var backend = ResolveBackend(opt.Location);
+                WriteInOrder(GetWriteOrder(key, opt), Interlocked.Increment(ref _writeSequence), () => backend.WriteBytes(key, rawBytes, opt));
                 return true;
             }
             catch (Exception ex)
@@ -288,6 +332,38 @@ namespace GameCore.Storage
             return opt;
         }
 
+        private static string GetScopeKey(StorageOptions opt) => $"{opt.Location}|{opt.SubFolder}|{opt.CustomRootPath}|";
+
+        private WriteOrder GetWriteOrder(string key, StorageOptions opt) =>
+            _writeOrders.GetOrAdd($"{GetScopeKey(opt)}{key}|{opt.Format}|{opt.Encrypt || opt.Compress}", _ => new WriteOrder());
+
+        /// <summary>
+        /// Runs a write or delete unless a later one for the same save already finished. Without this a slow SaveAsync
+        /// overwrites the Save made after it (autosave in flight while the app pauses).
+        /// </summary>
+        private static void WriteInOrder(WriteOrder order, long sequence, Action write)
+        {
+            lock (order)
+            {
+                if (sequence < order.Written) return;
+                write();
+                order.Written = sequence;
+            }
+        }
+
+        private static bool IsSuperseded(WriteOrder order, long sequence)
+        {
+            lock (order) return sequence < order.Written;
+        }
+
+        private void ReportMissingKey(string key, StorageOptions opt)
+        {
+            if (!opt.Encrypt || HasEncryptionKey || _reportedMissingKey) return;
+            _reportedMissingKey = true;
+            _log?.Error($"'{key}' asks for encryption but no save key is set, so saves are written UNENCRYPTED. " +
+                        "Register an ISaveKeyProvider or pass a passphrase to StorageModuleInstaller.", "Storage");
+        }
+
         private byte[] ApplyPostSerializePipeline(byte[] bytes, StorageOptions opt)
         {
             if (opt.Compress) bytes = _compressor.Compress(bytes);
@@ -297,14 +373,28 @@ namespace GameCore.Storage
 
         private byte[] ApplyPreDeserializePipeline(byte[] payload, StorageOptions opt)
         {
-            byte[] bytes = payload;
-            if (opt.Encrypt) bytes = _encryptor.Decrypt(bytes);
-            if (opt.Compress) bytes = _compressor.Decompress(bytes);
-            return bytes;
+            if (!opt.Encrypt)
+                return opt.Compress ? _compressor.Decompress(payload) : payload;
+
+            try
+            {
+                byte[] bytes = _encryptor.Decrypt(payload);
+                return opt.Compress ? _compressor.Decompress(bytes) : bytes;
+            }
+            catch (Exception) when (_migratePlaintextSaves && !AesEncryptor.HasHeader(payload))
+            {
+                // Written before the game had a save key. The next save encrypts it.
+                return opt.Compress ? _compressor.Decompress(payload) : payload;
+            }
         }
 
         private bool TryDeserializeAndMigrate<T>(byte[] plainBytes, StorageOptions opt, out T data)
         {
+            // Json.NET reads an empty file as null without an error, which would skip the backup.
+            if (plainBytes.Length == 0 && typeof(T) != typeof(byte[])
+                && (opt.Format == StorageFormat.Json || opt.Format == StorageFormat.Xml || opt.Format == StorageFormat.Binary))
+                throw new InvalidDataException("The save is empty.");
+
             data = ResolveSerializer(opt.Format).Deserialize<T>(plainBytes);
             if (data == null) return false;
 

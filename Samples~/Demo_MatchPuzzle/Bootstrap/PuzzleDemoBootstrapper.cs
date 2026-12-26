@@ -94,7 +94,7 @@ namespace GameCore.Demo.MatchPuzzle
                     .Install(new AssetsModuleInstaller(useAddressables: false))
                     .Install(new PoolingModuleInstaller(_poolCatalog))
 #if GAMECORE_SECURITY
-                    .Install(new StorageModuleInstaller(encryptionPassphrase: GameCoreSecurityConfigSO.ResolveActiveBundleKey()))
+                    .Install(new StorageModuleInstaller(encryptionPassphrase: GameCoreRoot.RuntimeSaveKeyProvider?.Invoke()))
 #else
                     .Install(new StorageModuleInstaller(encryptionPassphrase: FallbackSaveKey))
 #endif

@@ -65,6 +65,7 @@ namespace GameCore.UI
 
             var btn = _popupBackdrop.AddComponent<Button>();
             btn.transition = Selectable.Transition.None;
+            btn.navigation = new Navigation { mode = Navigation.Mode.None };
             btn.onClick.AddListener(HandleBackdropClicked);
         }
 

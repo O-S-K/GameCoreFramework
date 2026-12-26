@@ -41,6 +41,7 @@ namespace GameCore.UI
                     log,
                     _sceneRoot);
             });
+            container.RegisterSingleton<IUIFocusService>(scope => scope.Resolve<IUIService>() as IUIFocusService);
         }
     }
 }

@@ -19,6 +19,9 @@ namespace GameCore.Storage
 
         [Header("Security")]
         [SerializeField] private string _encryptionPassphrase = "";
+        [Tooltip("Turn on when an update adds a save key to a game that shipped without one: old unencrypted saves are still read, and encrypted on the next save. " +
+                 "While on, players can replace an encrypted save with an edited plain one.")]
+        [SerializeField] private bool _migratePlaintextSaves = false;
 
         public void Configure(string passphrase, StorageOptions? defaultOptions = null)
         {
@@ -46,7 +49,7 @@ namespace GameCore.Storage
                 Compress = _compressByDefault,
                 KeepBackup = _keepBackup
             };
-            container.Install(new StorageModuleInstaller(_encryptionPassphrase, opt));
+            container.Install(new StorageModuleInstaller(_encryptionPassphrase, opt, migratePlaintextSaves: _migratePlaintextSaves));
         }
     }
 }

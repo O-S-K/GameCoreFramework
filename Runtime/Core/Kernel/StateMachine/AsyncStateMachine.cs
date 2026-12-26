@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 
@@ -152,6 +153,7 @@ namespace GameCore.Kernel
         private async UniTask RunTransitionLoopAsync(PendingTransition current)
         {
             IsTransitioning = true;
+            ExceptionDispatchInfo callerError = null;
             try
             {
                 while (current != null)
@@ -168,17 +170,18 @@ namespace GameCore.Kernel
                         _eventBus?.Publish(new StateChangedEvent(previous?.GetType(), current.NextState.GetType()), sticky: true);
                         current.Completion?.TrySetResult();
                     }
-                    catch (OperationCanceledException)
+                    catch (OperationCanceledException ex)
                     {
                         current.Completion?.TrySetCanceled(current.Token);
-                        if (current.Completion == null) throw;
+                        if (current.Completion == null) callerError = ExceptionDispatchInfo.Capture(ex);
                     }
                     catch (Exception ex)
                     {
                         current.Completion?.TrySetException(ex);
-                        if (current.Completion == null) throw;
+                        if (current.Completion == null) callerError = ExceptionDispatchInfo.Capture(ex);
                     }
 
+                    // Queued transitions still run after an error; left behind they would run after some later, unrelated transition.
                     current = _pendingQueue.Count > 0 ? _pendingQueue.Dequeue() : null;
                 }
             }
@@ -186,6 +189,7 @@ namespace GameCore.Kernel
             {
                 IsTransitioning = false;
             }
+            callerError?.Throw();
         }
     }
 }

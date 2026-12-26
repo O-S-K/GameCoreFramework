@@ -19,7 +19,7 @@ namespace GameCore.UI
     /// - History Stack + GoBackAsync (re-attaches Presenter & LastModel on Screen restore + IBackHandler interception)
     /// - Shorthands (Open/Close/CloseTop), Get/TryGet, PreloadAsync, ViewClosePolicy, and SceneBound auto-close
     /// </summary>
-    public sealed partial class UIService : IUIService, IInitializable
+    public sealed partial class UIService : IUIService, IUIFocusService, IInitializable, IUnscaledTickable
     {
         private sealed class ViewInstanceRecord
         {
@@ -28,6 +28,7 @@ namespace GameCore.UI
             public IUIView View;
             public bool LoadedFromAssets;
             public object LastModel;
+            public GameObject LastFocus;
             public IUIPresenter Presenter;
             public IAssetScope ViewAssetScope;
             public CancellationTokenSource ViewCts;
@@ -46,6 +47,13 @@ namespace GameCore.UI
             public Type ViewType;
         }
 
+        private sealed class HistoryEntry
+        {
+            public Type ViewType;
+            public object Model;
+            public Func<CancellationToken, UniTask<ViewInstanceRecord>> Load;
+        }
+
         private static readonly UILayer[] s_AllLayers = (UILayer[])Enum.GetValues(typeof(UILayer));
 
         private readonly IServiceScope _serviceScope;
@@ -62,7 +70,7 @@ namespace GameCore.UI
         private readonly Dictionary<Type, ViewInstanceRecord> _cachedViews = new(16);
         private readonly Dictionary<Type, List<UniTaskCompletionSource<ViewInstanceRecord>>> _inFlightWaiters = new(8);
         private readonly Dictionary<Type, Func<IServiceScope, IUIPresenter>> _presenterFactories = new(16);
-        private readonly List<Type> _screenHistory = new(16);
+        private readonly List<HistoryEntry> _screenHistory = new(16);
         private readonly List<QueuedPopupRequest> _popupQueue = new(8);
 
         private UIRoot _activeRoot;
@@ -184,8 +192,9 @@ namespace GameCore.UI
                 // Track Screen navigation history
                 if (layer == UILayer.Screen && opt.PushToHistory)
                 {
-                    if (_screenHistory.Count == 0 || _screenHistory[_screenHistory.Count - 1] != typeof(TView))
-                        _screenHistory.Add(typeof(TView));
+                    if (_screenHistory.Count == 0 || _screenHistory[_screenHistory.Count - 1].ViewType != typeof(TView))
+                        _screenHistory.Add(new HistoryEntry { ViewType = typeof(TView), Load = GetOrLoadViewAsync<TView> });
+                    _screenHistory[_screenHistory.Count - 1].Model = model;
                 }
 
                 await AttachAndShowRecordAsync(record, model, ct);
@@ -292,14 +301,34 @@ namespace GameCore.UI
 
                 if (_screenHistory.Count > 1)
                 {
+                    var current = _screenHistory[_screenHistory.Count - 1];
                     _screenHistory.RemoveAt(_screenHistory.Count - 1);
-                    var prevType = _screenHistory[_screenHistory.Count - 1];
-                    await HideRecordInternalAsync(topScreen, removeFromStack: true, ct);
+                    var previous = _screenHistory[_screenHistory.Count - 1];
 
-                    if (_cachedViews.TryGetValue(prevType, out var prevRecord) && prevRecord.View != null)
+                    // A DestroyAndRelease screen is gone by now: load it again before closing the one the player is looking at.
+                    object model = previous.Model;
+                    if (_cachedViews.TryGetValue(previous.ViewType, out var prevRecord) && prevRecord.ViewComponent != null)
                     {
-                        await AttachAndShowRecordAsync(prevRecord, prevRecord.LastModel, ct);
+                        model = prevRecord.LastModel ?? previous.Model; // loaded but not shown yet: it has no LastModel
                     }
+                    else
+                    {
+                        prevRecord = null;
+                        try
+                        {
+                            prevRecord = await previous.Load(ct);
+                        }
+                        finally
+                        {
+                            // Failed (already logged) or cancelled: the player stays on the current screen, so its history entry stays too.
+                            if (prevRecord == null)
+                                _screenHistory.Insert(_screenHistory.IndexOf(previous) + 1, current);
+                        }
+                        if (prevRecord == null) return true;
+                    }
+
+                    await HideRecordInternalAsync(topScreen, removeFromStack: true, ct);
+                    await AttachAndShowRecordAsync(prevRecord, model, ct);
                     return true;
                 }
             }
@@ -339,6 +368,7 @@ namespace GameCore.UI
         {
             _sceneUnloadSub?.Dispose();
             _sceneUnloadSub = null;
+            FocusMode = UIFocusMode.Off;
             _popupQueue.Clear();
 
             foreach (var waiters in _inFlightWaiters.Values)
@@ -377,6 +407,7 @@ namespace GameCore.UI
 
             if (_ownsRootObject && _rootObject != null)
             {
+                _rootObject.SetActive(false); // Destroy waits for the end of the frame; a service started before that must not adopt it
                 DestroyUnityObject(_rootObject);
             }
             _rootObject = null;
@@ -466,6 +497,7 @@ namespace GameCore.UI
             record.IsHiding = true;
             record.IsOpening = false;
             record.RemoveFromStackOnHideComplete = removeFromStack;
+            if (removeFromStack) record.LastFocus = null; // reopened views start on their default focus
 
             // Cancel any in-flight ShowAsync / Presenter async tasks immediately while keeping record on stack
             // until HideAsync finishes, so PopupQueue never overlaps a new ShowAsync with an active HideAsync!
@@ -493,6 +525,7 @@ namespace GameCore.UI
                 if (record.View.ClosePolicy == ViewClosePolicy.DestroyAndRelease)
                 {
                     _cachedViews.Remove(record.ViewType);
+                    stack.Remove(record);
                     record.Presenter?.Dispose();
                     record.Presenter = null;
 
@@ -552,6 +585,7 @@ namespace GameCore.UI
                 await HideRecordInternalAsync(toClose[i], removeFromStack: true, CancellationToken.None);
 
             RefreshPopupBackdrop();
+            TryPumpPopupQueue();
         }
 
         private void PushInputBlock() => SetInputBlocked(true);

@@ -37,7 +37,9 @@ namespace GameCore.Abstractions
         UniTask PreloadAsync<T>(IEnumerable<string> keys, CancellationToken ct = default) where T : UnityEngine.Object;
         void ReleasePreloaded();
 
+        /// <summary>Bytes still to download; 0 when cached or when the key does not exist. Throws when the size cannot be read.</summary>
         UniTask<long> GetDownloadSizeAsync(string keyOrLabel, CancellationToken ct = default);
+        /// <summary>Throws when the download fails or the key does not exist; returning normally means the content is on the device.</summary>
         UniTask DownloadDependenciesAsync(string keyOrLabel, IProgress<float> progress = null, CancellationToken ct = default);
         UniTask<int> UpdateCatalogsAsync(CancellationToken ct = default);
 

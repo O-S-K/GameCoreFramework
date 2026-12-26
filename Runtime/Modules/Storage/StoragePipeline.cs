@@ -126,6 +126,8 @@ namespace GameCore.Storage
             return output;
         }
 
+        internal static bool HasHeader(byte[] payload) => HasMagic(payload, MagicV3) || HasMagic(payload, MagicV2);
+
         public byte[] Decrypt(byte[] payload)
         {
             if (payload == null || payload.Length <= IvLength)

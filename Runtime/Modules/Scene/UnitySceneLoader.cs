@@ -81,6 +81,7 @@ namespace GameCore.Scene
             string primary = ResolvePrimaryScene(request, out bool hasSingle);
             ISceneTransition transition = request.SkipDefaultTransition ? null : (request.Transition ?? _defaultTransition);
             bool transitionEntered = false;
+            AsyncOperation heldOp = null;
 
             try
             {
@@ -112,8 +113,12 @@ namespace GameCore.Scene
                         continue;
                     }
 
-                    if (deferActivation)
+                    // Unity runs scene loads one after another: holding the first one also holds all the others.
+                    if (deferActivation && heldOp == null)
+                    {
                         op.allowSceneActivation = false;
+                        heldOp = op;
+                    }
 
                     ops.Add(op);
                 }
@@ -126,19 +131,22 @@ namespace GameCore.Scene
                     float sum = 0f;
                     bool allReady = true;
 
-                    for (int i = 0; i < ops.Count; i++)
+                    if (heldOp != null)
                     {
-                        float norm = deferActivation
-                            ? Mathf.Clamp01(ops[i].progress / 0.9f)
-                            : ops[i].progress;
-                        sum += norm;
-
-                        if (deferActivation ? ops[i].progress < 0.9f : !ops[i].isDone)
-                            allReady = false;
+                        sum = Mathf.Clamp01(heldOp.progress / 0.9f);
+                        allReady = heldOp.progress >= 0.9f;
+                    }
+                    else
+                    {
+                        for (int i = 0; i < ops.Count; i++)
+                        {
+                            sum += ops[i].progress;
+                            if (!ops[i].isDone) allReady = false;
+                        }
                     }
 
                     float elapsed = Time.realtimeSinceStartup - startTime;
-                    float loadRatio = sum / ops.Count;
+                    float loadRatio = heldOp != null ? sum : sum / ops.Count;
                     float timeRatio = request.MinDurationSeconds > 0f ? Mathf.Clamp01(elapsed / request.MinDurationSeconds) : 1f;
                     float reported = Mathf.Min(loadRatio, timeRatio);
 
@@ -157,8 +165,7 @@ namespace GameCore.Scene
                     if (request.ActivationGate != null)
                         await request.ActivationGate(ct);
 
-                    for (int i = 0; i < ops.Count; i++)
-                        ops[i].allowSceneActivation = true;
+                    heldOp.allowSceneActivation = true;
 
                     for (int i = 0; i < ops.Count; i++)
                         await ops[i].ToUniTask(cancellationToken: ct);
@@ -174,6 +181,9 @@ namespace GameCore.Scene
             }
             finally
             {
+                // Unity cannot cancel a scene load, and one left on hold blocks every load after it.
+                if (heldOp != null) heldOp.allowSceneActivation = true;
+
                 if (transitionEntered && transition != null)
                 {
                     try

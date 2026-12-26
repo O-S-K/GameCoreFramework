@@ -32,6 +32,8 @@ var req = new SceneLoadRequest()
 await Core.Scene.LoadAsync(req, progress, ct);
 ```
 
+Cancelling `ct` stops the wait, not the load: Unity cannot cancel a scene load, so a scene that was already loading still activates.
+
 ## Events Automatically Published on `IEventBus`
 - `SceneUnloadingEvent` — triggers cleanup in `PrefabPoolService` (scene-bound groups) and `UIService` (`IsSceneBound` views).
 - `SceneLoadingEvent` — carries normalized `[0..1]` progress for loading bars.

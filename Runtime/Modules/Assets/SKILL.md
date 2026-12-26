@@ -33,7 +33,7 @@ if (await Core.Assets.ExistsAsync("dlc_chapter2", ct))
 {
     long bytes = await Core.Assets.GetDownloadSizeAsync("dlc_chapter2", ct);
     if (bytes > 0)
-        await Core.Assets.DownloadDependenciesAsync("dlc_chapter2", progress, ct);
+        await Core.Assets.DownloadDependenciesAsync("dlc_chapter2", progress, ct); // throws when the download fails: catch it and offer a retry
 }
 await Core.Assets.PreloadAsync<AudioClip>(new[] { "sfx_a", "sfx_b" }, ct);
 Core.Assets.ReleasePreloaded(); // Free memory when leaving a level / chapter!

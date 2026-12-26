@@ -46,6 +46,10 @@ namespace GameCore.Abstractions
         UniTask<byte[]> GetBytesAsync(string url, WebRequestOptions? options = null, CancellationToken ct = default);
         UniTask<string> GetTextAsync(string url, WebRequestOptions? options = null, CancellationToken ct = default);
         UniTask<T> GetJsonAsync<T>(string url, WebRequestOptions? options = null, CancellationToken ct = default);
+        /// <summary>
+        /// POSTs JSON. Sent once unless <paramref name="options"/> asks for retries: a lost response does not mean the server
+        /// did nothing, so only set MaxRetries on endpoints that are safe to call twice.
+        /// </summary>
         UniTask<TResponse> PostJsonAsync<TRequest, TResponse>(string url, TRequest payload, WebRequestOptions? options = null, CancellationToken ct = default);
 
         UniTask<AssetHandle<Texture2D>> LoadTextureAsync(string url, WebRequestOptions? options = null, CancellationToken ct = default);
@@ -53,6 +57,7 @@ namespace GameCore.Abstractions
         UniTask<Texture2D> LoadTextureAsync(string url, IAssetScope scope, WebRequestOptions? options = null, CancellationToken ct = default);
         UniTask<Sprite> LoadSpriteAsync(string url, IAssetScope scope, WebRequestOptions? options = null, CancellationToken ct = default);
 
+        /// <summary>Downloads to disk. TimeoutSeconds is the longest wait without receiving data, not the time for the whole file.</summary>
         UniTask<bool> DownloadFileAsync(string url, string destinationPath, IProgress<float> progress = null, WebRequestOptions? options = null, CancellationToken ct = default);
         void ClearDiskCache();
     }

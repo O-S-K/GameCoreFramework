@@ -112,6 +112,7 @@ namespace GameCore.Web
         {
             if (_disposed || string.IsNullOrEmpty(url)) return default;
             var opt = options ?? WebRequestOptions.Default;
+            if (!options.HasValue) opt.MaxRetries = 0;
 
             string bodyJson = payload != null ? JsonConvert.SerializeObject(payload) : "{}";
             byte[] bodyBytes = Encoding.UTF8.GetBytes(bodyJson);
@@ -277,10 +278,30 @@ namespace GameCore.Web
                 using var req = UnityWebRequest.Get(url);
                 req.downloadHandler = new DownloadHandlerFile(tempPath) { removeFileOnAbort = true };
                 ApplyHeadersAndTimeout(req, opt);
+                // UnityWebRequest.timeout covers the whole transfer, so big files need a "no data received" limit instead.
+                float stallLimit = req.timeout;
+                req.timeout = 0;
+                float stalledFor = 0f;
+                ulong lastBytes = 0;
 
                 var op = req.SendWebRequest();
                 while (!op.isDone)
                 {
+                    if (req.downloadedBytes != lastBytes)
+                    {
+                        lastBytes = req.downloadedBytes;
+                        stalledFor = 0f;
+                    }
+                    else
+                    {
+                        stalledFor += Mathf.Min(Time.unscaledDeltaTime, 1f); // the first frame after an app pause can be minutes long
+                        if (stalledFor > stallLimit)
+                        {
+                            req.Abort();
+                            break;
+                        }
+                    }
+
                     if (ct.IsCancellationRequested)
                     {
                         req.Abort();

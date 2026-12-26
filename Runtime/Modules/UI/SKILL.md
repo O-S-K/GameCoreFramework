@@ -37,5 +37,12 @@ Core.UI.BindPresenter<ShopView, ShopPresenter>();
 - Do NOT put `LayoutGroup` or `ContentSizeFitter` on the ScrollRect Content.
 - Supports Vertical/Horizontal, Grid (`_crossAxisCount > 1`), Snap, Infinite Loop, `JumpToIndexAsync`, and `Bind(ReactiveList<T>)`.
 
+## Keyboard / Gamepad Focus
+- Needs no view code: with `com.gamecore.input`, the top popup or screen gets and traps the focus. Set **Default Focus** on the view (or override
+  `DefaultFocus`) for a better first button. Without it, the first usable `Selectable` is taken.
+- Do not call `EventSystem.SetSelectedGameObject` when opening views, and do not add a focus trap of your own.
+- Buttons with navigation `None` are never focused automatically (use it for close-on-background areas).
+- Views outside the UI root (tutorial, debug) keep the selection they set.
+
 ## Optional DOTween Adapter
 Add Scripting Define Symbol `GAMECORE_DOTWEEN` and register `new DOTweenPopupTransition()` as `IUITransition`.

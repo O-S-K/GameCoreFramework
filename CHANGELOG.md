@@ -6,6 +6,11 @@ and the project uses [Semantic Versioning](https://semver.org/). While the versi
 ## [Unreleased]
 
 ### Added
+- **UI focus for keyboard and gamepad** (`IUIFocusService`, driven by `com.gamecore.input`; off until something sets `FocusMode`, so
+  existing games are unchanged). The top popup or screen takes the EventSystem selection, keeps navigation inside it, and gives it
+  back to the button that opened it. Lists scroll to the focused item. `UIViewBase` has an optional **Default Focus**.
+- `VirtualScrollView` keeps the focus on the same item index when `SetData` rebuilds the list.
+- Fixed: a `UIService` started in the same frame another was disposed adopted the old UI root, and lost its views a frame later.
 - **Audio Editor** (`GameCore > Audio > Audio Editor`, also a Hub page and "Edit clips…" in the Sound Manager). Waveform with
   draggable trims and fades, zoom, click to play from a point, level meter; per-clip volume, pan, pitch, delay, effects and
   automation lanes; copy / paste of settings; full Undo. Settings are stored in the `AudioLibrarySO`, audio files are not touched.
@@ -38,7 +43,30 @@ and the project uses [Semantic Versioning](https://semver.org/). While the versi
   `IAudioVoiceController` has `SetVoicePan`, `PauseVoice`, `SeekVoice`, `GetVoiceTime`. Calling code compiles unchanged; classes that
   implement these interfaces must add the members.
 
+### Changed
+- `PostJsonAsync` is sent once by default. It used to retry twice, which could claim or pay twice when only the response was lost.
+  Ask for retries with `WebRequestOptions.MaxRetries` on endpoints that are safe to call twice.
+- `DownloadFileAsync`: `TimeoutSeconds` is the longest wait without receiving data, no longer the time for the whole file.
+- `DownloadDependenciesAsync` throws when the download fails or the key does not exist, instead of reporting 100%.
+  `GetDownloadSizeAsync` throws when the size cannot be read; an unknown key is still 0.
+- `Tick.Every` passes the time since the previous call without the remainder it reports next time (it was counted twice).
+- `AsyncStateMachine`: transitions queued during a failed or cancelled transition run before the error reaches the caller.
+- `Encrypt = true` without a save key logs an error. `migratePlaintextSaves` (off by default) reads the unencrypted saves of a
+  game that gets its key in an update.
+
 ### Fixed
+- Saves: a slow `SaveAsync` could overwrite a later `Save` (autosave in flight while the app pauses) or bring back a deleted save.
+- Autosave lost changes when a save failed or the app was killed while one was in flight, and one failing data provider stopped
+  the flush of all others.
+- An empty save file was read as "no save" without trying the `.bak`.
+- Pools at their limit kept the slot of instances that were destroyed instead of despawned, until `Spawn` returned null. Pools
+  without a limit kept them in memory, and all pools counted them as active.
+- Scenes: cancelling a load that waits for its minimum time blocked every later load; a multi-scene load with a minimum time
+  or an activation gate never finished.
+- `GoBackAsync` showed an empty screen when the previous one uses `DestroyAndRelease`; it is loaded again.
+- `EventBus` could skip or repeat handlers when a handler (un)subscribed and the same event was published again, or while
+  `PublishAsync` waited.
+- Queued popups open after a scene change closed the popup before them.
 - A looping clip with a trimmed start could play from 0 s for a frame (longer in an unfocused editor). Trimmed clips now stop on
   the audio clock and only untrimmed clips use the native loop.
 - Trimmed loops without crossfade hand over to the next pass on the audio clock (no gap of a frame between passes).

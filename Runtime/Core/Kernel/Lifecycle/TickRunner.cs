@@ -426,7 +426,8 @@ namespace GameCore.Kernel
                 {
                     float accumulated = task.Elapsed;
                     task.Elapsed %= task.IntervalSeconds;
-                    try { task.Callback?.Invoke(accumulated); }
+                    // The remainder is reported by the next call, so the reported times add up to the real time.
+                    try { task.Callback?.Invoke(accumulated - task.Elapsed); }
                     catch (Exception ex) { LogException(ex); }
                 }
             }

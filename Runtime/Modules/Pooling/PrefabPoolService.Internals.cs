@@ -85,8 +85,7 @@ namespace GameCore.Pooling
                 },
                 onDestroy: obj =>
                 {
-                    if (bucket != null && obj != null)
-                        bucket.InstanceMetas.Remove(obj);
+                    ForgetInstance(bucket, obj);
                     DestroySafe(obj);
                 },
                 maxCapacity: maxSize,
@@ -99,7 +98,8 @@ namespace GameCore.Pooling
                         NotifyPoolables(bucket, recycled, spawned: false);
                         ResetTransientRenderers(bucket, recycled);
                     }
-                });
+                },
+                onLost: lost => ForgetInstance(bucket, lost));
 
             bucket = new PoolBucket
             {
@@ -111,6 +111,21 @@ namespace GameCore.Pooling
             };
 
             return bucket;
+        }
+
+        private void ForgetInstance(PoolBucket bucket, GameObject instance)
+        {
+            CancelPendingDespawn(instance);
+            _instanceToBucket.Remove(instance);
+            bucket.InstanceMetas.Remove(instance);
+            foreach (var components in bucket.ComponentCache.Values)
+                components.Remove(instance);
+        }
+
+        private void RemoveDestroyedInstances()
+        {
+            foreach (var bucket in _bucketsByKey.Values) bucket.Pool.RemoveDestroyedActive();
+            foreach (var bucket in _bucketsByPrefab.Values) bucket.Pool.RemoveDestroyedActive();
         }
 
         private static void CacheInstanceMeta(PoolBucket bucket, GameObject go)
@@ -169,12 +184,13 @@ namespace GameCore.Pooling
 
         private static TComponent GetCachedComponent<TComponent>(PoolBucket bucket, GameObject go) where TComponent : Component
         {
-            var key = (go, typeof(TComponent));
-            if (bucket.ComponentCache.TryGetValue(key, out var cached) && cached != null)
+            if (!bucket.ComponentCache.TryGetValue(typeof(TComponent), out var components))
+                bucket.ComponentCache[typeof(TComponent)] = components = new Dictionary<GameObject, Component>(32);
+            if (components.TryGetValue(go, out var cached) && cached != null)
                 return (TComponent)cached;
 
             var comp = go.GetComponent<TComponent>();
-            if (comp != null) bucket.ComponentCache[key] = comp;
+            if (comp != null) components[go] = comp;
             return comp;
         }
 

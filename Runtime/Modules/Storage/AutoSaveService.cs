@@ -4,6 +4,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using GameCore.Abstractions;
 using GameCore.Kernel;
+using UnityEngine;
 
 namespace GameCore.Storage
 {
@@ -16,17 +17,21 @@ namespace GameCore.Storage
         private sealed class DirtyEntry
         {
             public string CompositeKey;
-            public Func<UniTask> SaveAsyncAction;
-            public Action SaveSyncAction;
+            public Func<UniTask<bool>> SaveAsyncAction;
+            public Func<bool> SaveSyncAction;
             public float RemainingSeconds;
             public float DefaultDebounceSeconds;
         }
+
+        private const float RetrySeconds = 10f;
 
         private readonly IStorageService _storage;
         private readonly AppBootstrapper _bootstrapper;
         private readonly Dictionary<string, DirtyEntry> _registeredSources = new(8);
         private readonly Dictionary<string, DirtyEntry> _dirty = new(16);
         private readonly List<DirtyEntry> _dueBuffer = new(8);
+        // Async saves that have not finished yet, oldest first. A flush saves them again: the app may be killed before they land.
+        private readonly List<DirtyEntry> _inFlight = new(4);
 
         public AutoSaveService(IStorageService storage, AppBootstrapper bootstrapper = null)
         {
@@ -102,7 +107,7 @@ namespace GameCore.Storage
             {
                 var entry = _dueBuffer[i];
                 _dirty.Remove(entry.CompositeKey);
-                entry.SaveAsyncAction().Forget();
+                SaveInBackgroundAsync(entry).Forget();
             }
             _dueBuffer.Clear();
         }
@@ -111,23 +116,60 @@ namespace GameCore.Storage
         {
             if (_dirty.Count == 0) return;
             var snapshot = new List<DirtyEntry>(_dirty.Values);
-            _dirty.Clear();
 
             for (int i = 0; i < snapshot.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
-                await snapshot[i].SaveAsyncAction();
+                if (_dirty.Remove(snapshot[i].CompositeKey))
+                    await SaveInBackgroundAsync(snapshot[i]);
+            }
+        }
+
+        private async UniTask SaveInBackgroundAsync(DirtyEntry entry)
+        {
+            bool saved = false;
+            _inFlight.Add(entry);
+            try
+            {
+                saved = await entry.SaveAsyncAction();
+            }
+            finally
+            {
+                _inFlight.Remove(entry);
+                bool newerPending = _dirty.ContainsKey(entry.CompositeKey) || _inFlight.Exists(e => e.CompositeKey == entry.CompositeKey);
+                if (!saved && !newerPending)
+                {
+                    entry.RemainingSeconds = RetrySeconds;
+                    _dirty[entry.CompositeKey] = entry;
+                }
             }
         }
 
         public void FlushAllImmediate()
         {
-            if (_dirty.Count == 0) return;
-            var snapshot = new List<DirtyEntry>(_dirty.Values);
-            _dirty.Clear();
+            if (_dirty.Count == 0 && _inFlight.Count == 0) return;
 
-            for (int i = 0; i < snapshot.Count; i++)
-                snapshot[i].SaveSyncAction();
+            var latest = new Dictionary<string, DirtyEntry>();
+            foreach (var entry in _inFlight) latest[entry.CompositeKey] = entry;
+            foreach (var entry in _dirty.Values) latest[entry.CompositeKey] = entry;
+
+            foreach (var entry in latest.Values)
+            {
+                try
+                {
+                    if (entry.SaveSyncAction())
+                    {
+                        _dirty.Remove(entry.CompositeKey);
+                        continue;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogException(ex); // one broken provider must not stop the other saves
+                }
+                entry.RemainingSeconds = RetrySeconds;
+                _dirty[entry.CompositeKey] = entry;
+            }
         }
 
         public void Dispose()

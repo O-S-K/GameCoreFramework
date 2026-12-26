@@ -12,9 +12,16 @@ namespace GameCore.Storage
         private readonly StorageOptions _defaultOptions;
         private readonly string _encryptionPassphrase;
         private readonly int _kdfIterations;
+        private readonly bool _migratePlaintextSaves;
 
-        public StorageModuleInstaller(string encryptionPassphrase = null, StorageOptions? defaultOptions = null, int kdfIterations = AesEncryptor.DefaultKdfIterations)
+        /// <param name="migratePlaintextSaves">
+        /// Also read unencrypted saves where an encrypted one is expected. Turn it on when an update adds a save key to a game
+        /// that shipped without one. Off by default: while on, players can replace an encrypted save with an edited plain one.
+        /// </param>
+        public StorageModuleInstaller(string encryptionPassphrase = null, StorageOptions? defaultOptions = null,
+            int kdfIterations = AesEncryptor.DefaultKdfIterations, bool migratePlaintextSaves = false)
         {
+            _migratePlaintextSaves = migratePlaintextSaves;
             _encryptionPassphrase = encryptionPassphrase;
             _kdfIterations = kdfIterations;
             _defaultOptions = defaultOptions ?? StorageOptions.Default;
@@ -38,7 +45,7 @@ namespace GameCore.Storage
                 IEncryptor encryptor = string.IsNullOrEmpty(passphrase)
                     ? new NoOpEncryptor()
                     : new AesEncryptor(passphrase, _kdfIterations);
-                return new StorageService(_defaultOptions, new GZipCompressor(), encryptor, migrators, log);
+                return new StorageService(_defaultOptions, new GZipCompressor(), encryptor, migrators, log, _migratePlaintextSaves);
             });
 
             container.RegisterSingleton<IAutoSaveService>(scope =>

@@ -12,6 +12,8 @@ GameCore consists of **one core framework** and several **companion packages**, 
 | [GameCoreUIAnimation](https://github.com/O-S-K/GameCoreUIAnimation) `com.gamecore.uianimation` | Zero-GC UI animation: timeline, spring, presets, Edit Mode preview, button juice; automatically provides transitions for GameCore UI | Required | 6000.0 | 2.1.0 |
 | [GameCoreUIParticle](https://github.com/O-S-K/GameCoreUIParticle) `com.gamecore.uiparticle` | Particles rendered with uGUI (no extra camera/canvas), 12 styles of coins flying to the wallet, number counters, "+N", style assets | No (connects automatically when present) | 2022.3 | 0.4.0 |
 | [GameCoreTutorial](https://github.com/O-S-K/GameCoreTutorial) `com.gamecore.tutorial` | Tutorials: dimmed overlay with cut-out holes, hand/arrow/drag/swipe pointers, dialogs, asset-based step sequences, checkpoints, triggers, stuck protection | No (connects automatically when present) | 2022.3 | 0.2.0 |
+| [GameCoreInput](https://github.com/O-S-K/GameCoreInput) `com.gamecore.input` | Touch, keyboard/mouse and gamepads (Xbox, PlayStation, Switch): device detection, menu focus, button prompts, rebinding, rumble | Required | 2022.3 | 0.1.0 |
+| [GameCorePlatform](https://github.com/O-S-K/GameCorePlatform) `com.gamecore.platform` | Achievements, leaderboards, cloud saves and overlay: Steam (through Steamworks.NET), local fallback elsewhere | Required | 2022.3 | 0.1.0 |
 | [GameCoreDemos](https://github.com/O-S-K/GameCoreDemos) | Sample project: FPS Arena, Survivor.io, Match-3, Quests (uses all the packages above) | — | 6000.3 | — |
 
 Everything has been tested on **Unity 6000.3**. Packages that list 2022.3 as the minimum have not been run on 2022.3 yet.
@@ -30,7 +32,9 @@ Add to `Packages/manifest.json`, keeping only the lines you need:
     "com.gamecore.security": "https://github.com/O-S-K/GameCoreSecurity.git",
     "com.gamecore.uianimation": "https://github.com/O-S-K/GameCoreUIAnimation.git",
     "com.gamecore.uiparticle": "https://github.com/O-S-K/GameCoreUIParticle.git",
-    "com.gamecore.tutorial": "https://github.com/O-S-K/GameCoreTutorial.git"
+    "com.gamecore.tutorial": "https://github.com/O-S-K/GameCoreTutorial.git",
+    "com.gamecore.input": "https://github.com/O-S-K/GameCoreInput.git",
+    "com.gamecore.platform": "https://github.com/O-S-K/GameCorePlatform.git"
   }
 }
 ```
@@ -55,6 +59,8 @@ Add to `Packages/manifest.json`, keeping only the lines you need:
 | Polished popup/screen motion | + UIAnimation |
 | Rewards with flying coins, UI effects | + UIParticle |
 | New player onboarding | + Tutorial |
+| PC, gamepads, key rebinding | + Input |
+| A Steam release | + Platform |
 
 ## How the packages connect
 
@@ -65,7 +71,7 @@ No package requires any other package except the framework. When installed toget
 | UIParticle + framework | `Core.Get<IUIParticleFx>()`, sound on coin arrival through `IAudioService`, events on `IEventBus`, Hub page *Packages › UI Particle* |
 | Tutorial + framework | `Core.Get<ITutorialService>()`, tutorial progress saved through `IStorageService`, `TutorialStepStartedEvent` / `TutorialEndedEvent` events, Hub page *Packages › Tutorial* |
 | UIAnimation + framework | `IUIService` transitions use UIAnimation animations |
-| Security + framework | The save encryption key can come from Security: `new StorageModuleInstaller(GameCoreSecurityConfigSO.ResolveActiveBundleKey())` (see Demo 3) |
+| Security + framework | The save encryption key can come from Security: `new StorageModuleInstaller(GameCoreRoot.RuntimeSaveKeyProvider?.Invoke())` (see Demo 3) |
 | UIParticle + Tutorial | The tutorial points at the claim button and coins fly to the wallet when the player taps it (see Demo 4) |
 
 ## Settings pages in the Hub
@@ -88,4 +94,6 @@ Package Manager › package name › **Samples**.
 | Security | README › Features; *GameCore › Security › Setup & Build Wizard (1-Click)* menu |
 | UIAnimation | README; *GameCore › UI Animation › Open Timeline Studio Window* menu |
 | UIParticle | README › Coin flight styles; *Demo* sample (Coin Lab) |
+| Input | README › Quick start |
+| Platform | README › Use, Cloud saves |
 | Tutorial | README › Quick start, Real-game situations; *Demo* sample (`TutorialDemo.unity`) |
