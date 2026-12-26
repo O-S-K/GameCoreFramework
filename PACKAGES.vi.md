@@ -13,7 +13,7 @@ GameCore gồm **một framework lõi** và các **package đi kèm**, mỗi pac
 | [GameCoreUIParticle](https://github.com/O-S-K/GameCoreUIParticle) `com.gamecore.uiparticle` | Particle vẽ bằng uGUI (không cần camera/canvas phụ), 12 kiểu xu bay về ví, số chạy, "+N", style asset | Không (tự nối khi có) | 2022.3 | 0.4.0 |
 | [GameCoreTutorial](https://github.com/O-S-K/GameCoreTutorial) `com.gamecore.tutorial` | Tutorial: lớp tối khoét lỗ, bàn tay/mũi tên/kéo/vuốt, khung thoại, chuỗi bước bằng asset, checkpoint, trigger, chống kẹt | Không (tự nối khi có) | 2022.3 | 0.2.0 |
 | [GameCoreInput](https://github.com/O-S-K/GameCoreInput) `com.gamecore.input` | Cảm ứng, bàn phím/chuột và tay cầm (Xbox, PlayStation, Switch): nhận diện thiết bị, focus cho menu, tên nút, đổi phím, rung | Bắt buộc | 2022.3 | 0.1.0 |
-| [GameCorePlatform](https://github.com/O-S-K/GameCorePlatform) `com.gamecore.platform` | Thành tựu, bảng xếp hạng, cloud save, overlay: Steam (qua Steamworks.NET), chỗ khác chạy local | Bắt buộc | 2022.3 | 0.1.0 |
+| [GameCorePlatform](https://github.com/O-S-K/GameCorePlatform) `com.gamecore.platform` | Thành tựu, bảng xếp hạng, cloud save, overlay: Steam (qua Steamworks.NET), Google Play Games (qua plugin của Google), chỗ khác chạy local | Bắt buộc | 2022.3 | 0.1.0 |
 | [GameCoreDemos](https://github.com/O-S-K/GameCoreDemos) | Project mẫu: FPS Arena, Survivor.io, Match-3, Quests (dùng tất cả package trên) | — | 6000.3 | — |
 
 Tất cả đã được kiểm trên **Unity 6000.3**. Các package ghi tối thiểu 2022.3 chưa được chạy thử trên 2022.3.
