@@ -13,7 +13,7 @@ GameCore consists of **one core framework** and several **companion packages**, 
 | [GameCoreUIParticle](https://github.com/O-S-K/GameCoreUIParticle) `com.gamecore.uiparticle` | Particles rendered with uGUI (no extra camera/canvas), 12 styles of coins flying to the wallet, number counters, "+N", style assets | No (connects automatically when present) | 2022.3 | 0.4.0 |
 | [GameCoreTutorial](https://github.com/O-S-K/GameCoreTutorial) `com.gamecore.tutorial` | Tutorials: dimmed overlay with cut-out holes, hand/arrow/drag/swipe pointers, dialogs, asset-based step sequences, checkpoints, triggers, stuck protection | No (connects automatically when present) | 2022.3 | 0.2.0 |
 | [GameCoreInput](https://github.com/O-S-K/GameCoreInput) `com.gamecore.input` | Touch, keyboard/mouse and gamepads (Xbox, PlayStation, Switch): device detection, menu focus, button prompts, rebinding, rumble | Required | 2022.3 | 0.1.0 |
-| [GameCorePlatform](https://github.com/O-S-K/GameCorePlatform) `com.gamecore.platform` | Achievements, leaderboards, cloud saves and overlay: Steam (through Steamworks.NET), Google Play Games (through Google's plugin), local fallback elsewhere | Required | 2022.3 | 0.1.0 |
+| [GameCorePlatform](https://github.com/O-S-K/GameCorePlatform) `com.gamecore.platform` | Achievements, leaderboards, cloud saves and overlay: Steam (through Steamworks.NET), Google Play Games (through Google's plugin), Game Center, local fallback elsewhere | Required | 2022.3 | 0.1.0 |
 | [GameCoreDemos](https://github.com/O-S-K/GameCoreDemos) | Sample project: FPS Arena, Survivor.io, Match-3, Quests (uses all the packages above) | — | 6000.3 | — |
 
 Everything has been tested on **Unity 6000.3**. Packages that list 2022.3 as the minimum have not been run on 2022.3 yet.
